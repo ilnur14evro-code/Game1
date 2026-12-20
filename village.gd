@@ -11,66 +11,59 @@ var edit := Button.new()
 var pads := Control.new()
 var stick := Vector2.ZERO
 
-func block(pos: Vector3, size: Vector3, color: String):
+func glass(pos:Vector3):
+	var pane := MeshInstance3D.new()
+	pane.mesh = BoxMesh.new()
+	pane.mesh.size = Vector3(1.8,1.2,.025)
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(.43,.64,.72,.28)
+	mat.roughness = .18
+	pane.material_override = mat
+	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(pane)
+	pane.position = pos
+	collider(pos,pane.mesh.size)
+
+func collider(pos:Vector3,size:Vector3):
 	var body := StaticBody3D.new()
 	add_child(body)
 	body.position = pos
-	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mesh.mesh = box
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(color)
-	if color == "65808b":
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(0.55,0.78,0.88,0.19)
-		mat.roughness = 0.14
-		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mesh.material_override = mat
-	body.add_child(mesh)
 	var col := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
 	col.shape = shape
 	body.add_child(col)
 
+var sun := DirectionalLight3D.new()
+
 func _ready():
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("a6c1cb")
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	var atmosphere := ProceduralSkyMaterial.new()
+	atmosphere.sky_top_color = Color("336394")
+	atmosphere.sky_horizon_color = Color("eee7d7")
+	atmosphere.ground_horizon_color = Color("d3c6aa")
+	atmosphere.sky_curve = .37
+	env.sky.sky_material = atmosphere
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color.WHITE
-	env.ambient_light_energy = 0.48
+	env.ambient_light_color = Color("c3d2e0")
+	env.ambient_light_energy = .51
+	env.fog_enabled = true
+	env.fog_light_color = Color("bbc6c9")
+	env.fog_density = .004
+	env.fog_sky_affect = .18
 	get_viewport().world_3d.environment = env
-	var sun := DirectionalLight3D.new()
 	add_child(sun)
-	sun.rotation_degrees = Vector3(-48,-35,0)
+	sun.rotation_degrees = Vector3(-32,-52,0)
+	sun.light_color = Color("ffe0b7")
+	sun.light_energy = .72
 	sun.shadow_enabled = true
-	block(Vector3(0,-0.5,0),Vector3(250,1,250),"868557")
-	block(Vector3(0,0,0),Vector3(7,0.04,250),"a59275")
-	for side in [-1,1]:
-		block(Vector3(side*124,1,0),Vector3(1,2,250),"62594b")
-		block(Vector3(0,1,side*124),Vector3(250,2,1),"62594b")
-		for i in range(-3,4):
-			var p := Vector3(side*9,0,i*16)
-			block(p+Vector3(side*3,1.5,0),Vector3(0.3,3,8),"ac805e")
-			for s in [-1,1]:
-				var w := p+Vector3(0,0,s*4)
-				for k in [-1,1]:
-					block(w+Vector3(k*2,1.5,0),Vector3(2,3,0.3),"bb9872")
-					block(w+Vector3(k*0.95,1.6,0),Vector3(0.1,1.4,0.32),"493c32")
-					block(w+Vector3(0,1.6+k*0.65,0),Vector3(1.8,0.1,0.32),"493c32")
-				block(w+Vector3.UP*0.45,Vector3(2,0.9,0.3),"bb9872")
-				block(w+Vector3.UP*2.65,Vector3(2,0.7,0.3),"bb9872")
-				block(w+Vector3.UP*1.6,Vector3(1.8,1.2,0.025),"65808b")
-				block(w+Vector3.UP*1.6,Vector3(0.07,1.2,0.15),"493c32")
-				block(p+Vector3(-side*3,1.5,s*2.5),Vector3(0.3,3,3),"c4a27c")
-			block(p+Vector3(0,3.2,0),Vector3(7,0.4,9),"454e52")
-			block(p+Vector3(1.6,4.2,2),Vector3(0.65,2,0.65),"804939")
-		for i in range(35):
-			var p := Vector3(side*(18+i*17%82),0,i*6-102)
-			block(p+Vector3.UP*2,Vector3(0.6,4,0.6),"634934")
-			block(p+Vector3.UP*5,Vector3(3,4,3),"475f46")
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 32
+	sun.shadow_normal_bias = 1.2
+	preload("res://scenery.gd").new(self).build()
 	add_child(player)
 	player.position = Vector3(0,1.1,10)
 	var col := CollisionShape3D.new()

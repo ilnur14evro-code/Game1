@@ -1,5 +1,6 @@
 extends "res://village.gd"
 
+const Equipment = preload("res://equipment.gd")
 const Campaign = preload("res://campaign.gd")
 const GOLD = Color("ffc669")
 const MINT = Color("8ae6c6")
@@ -32,9 +33,19 @@ func _ready():
 	eye.far = 180
 	hud.add_theme_color_override("font_outline_color", Color.BLACK)
 	hud.add_theme_constant_override("outline_size",6)
+	var prefs := ConfigFile.new()
+	if prefs.load("user://display.cfg") == OK:
+		sun.shadow_enabled = prefs.get_value("video","shadows",true)
+	edit.add_theme_stylebox_override("normal",style(Color("203537dc")))
+	edit.add_theme_stylebox_override("hover",style(Color("395856")))
+	hud.add_theme_stylebox_override("normal",style(Color("101d21af")))
+	hud.add_theme_constant_override("outline_size",2)
 	pause_button = field_button("Пауза",Vector2(-201,18),pause_game)
 	shoot = field_button("Огонь",Vector2(-226,-140),fire)
+	shoot.add_theme_stylebox_override("normal",style(Color("bd722d")))
 	heal = field_button("Гель",Vector2(-426,-104),use_gel)
+	heal.add_theme_stylebox_override("disabled",style(Color("17252ac9")))
+	heal.add_theme_color_override("font_disabled_color",Color("b1b8b4"))
 	action = field_button("Обыскать",Vector2(-226,-228),search)
 	prompt = Label.new()
 	ui.add_child(prompt)
@@ -131,7 +142,7 @@ func page(id:String,title:String):
 	column.custom_minimum_size.x = 900
 	column.add_theme_constant_override("separation",14)
 	panel.add_child(column)
-	line("GAME1    /    ДЕРЕВНЯ                                      ОФЛАЙН     •     0.2",18,MINT)
+	line("GAME1    /    ДЕРЕВНЯ                                      ОФЛАЙН     •     0.2.1",18,MINT)
 	line(title,38)
 
 func profiles():
@@ -282,7 +293,8 @@ func sign_at(pos:Vector3,title:String,color:Color) -> Label3D:
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.font_size = 56
 	l.outline_size = 14
-	l.pixel_size = 0.008
+	l.pixel_size = 0.0045
+	l.visibility_range_end = 17
 	return l
 
 func build_landmarks():
@@ -291,10 +303,7 @@ func build_landmarks():
 		var crate := Node3D.new()
 		add_child(crate)
 		crate.position = p
-		model(crate,Vector3(0,0.42,0),Vector3(1.35,0.8,0.8),"805731")
-		for x in [-0.46,0.46]:
-			model(crate,Vector3(x,0.42,0),Vector3(0.1,0.84,0.84),"f9bb49")
-		model(crate,Vector3(0,0.87,0),Vector3(1.4,0.1,0.86),"de9c49")
+		Equipment.new(crate).chest()
 		boxes.append(crate)
 		sign_at(p+Vector3.UP*2.7,Campaign.SITES[i],GOLD)
 		var e = Campaign.EXITS[i]
@@ -305,15 +314,11 @@ func build_landmarks():
 	# Clinic cross and orchard
 	model(self,Vector3(-5.8,2.4,2),Vector3(0.1,1.2,0.35),"e34436")
 	model(self,Vector3(-5.8,2.4,2),Vector3(0.1,0.35,1.2),"e34436")
-	for z in [-19,-16,-13]:
-		block(Vector3(5,1,z),Vector3(0.28,2,0.28),"654631")
-		model(self,Vector3(5,2.6,z),Vector3(2,1.8,2),"678343")
 	gun = Node3D.new()
 	eye.add_child(gun)
-	model(gun,Vector3(0.21,-0.23,-0.49),Vector3(0.115,0.135,0.62),"303a3a")
-	model(gun,Vector3(0.21,-0.21,-0.91),Vector3(0.055,0.055,0.26),"162124")
-	model(gun,Vector3(0.21,-0.265,-0.65),Vector3(0.13,0.09,0.36),"995637")
-	model(gun,Vector3(0.21,-0.14,-0.78),Vector3(0.02,0.05,0.02),"efbc55")
+	Equipment.new(gun).rifle()
+	gun.position = Vector3(.195,-.315,-.195)
+	gun.rotation.y = .155
 
 func spawn_actor(i:int):
 	var a := CharacterBody3D.new()
@@ -323,15 +328,13 @@ func spawn_actor(i:int):
 	var col := CollisionShape3D.new()
 	col.shape = CapsuleShape3D.new()
 	a.add_child(col)
-	model(a,Vector3(0,0.09,0),Vector3(0.68,0.84,0.43),"d9ab50" if i==2 else "6b4139")
-	model(a,Vector3(0,0.72,0),Vector3(0.42,0.42,0.42),"a67c63")
-	model(a,Vector3(0,0.88,0),Vector3(0.48,0.2,0.48),"34413e")
-	for side in [-1,1]:
-		model(a,Vector3(side*0.18,-0.64,0),Vector3(0.27,0.72,0.36),"2c393b")
-		model(a,Vector3(side*0.39,0.12,-0.2),Vector3(0.18,0.23,0.74),"493931")
+	Equipment.new(a).guard(i==2)
 	var tag = sign_at(Vector3.ZERO,"",Color("ff946b"))
 	tag.reparent(a,false)
-	tag.position = Vector3.UP*1.35
+	tag.position = Vector3.UP*1.18
+	tag.pixel_size = .0028
+	tag.visibility_range_begin = 2.8
+	tag.visibility_range_end = 12
 	tag.name = "Tag"
 	actors.append(a)
 	update_actor(i)
@@ -392,9 +395,18 @@ func paused():
 	line("Рюкзак    •    " + contents())
 	line("Слева движение, справа обзор. На ПК — WASD, перетаскивание и F.",19)
 	line("Жёлтые ящики — добыча. Зелёная площадка — выход за 5 секунд.",19,MINT)
-	column.add_child(button("Продолжить",resume,true))
+	var options := row()
+	options.add_child(button("Продолжить",resume,true))
+	options.add_child(button("Тени   •   " + ("Вкл" if sun.shadow_enabled else "Выкл"),toggle_shadows))
 	column.add_child(button("Сохранить и выйти к профилям",profiles))
 	column.add_child(button("Прервать вылазку",abandon))
+
+func toggle_shadows():
+	sun.shadow_enabled = not sun.shadow_enabled
+	var prefs := ConfigFile.new()
+	prefs.set_value("video","shadows",sun.shadow_enabled)
+	prefs.save("user://display.cfg")
+	paused()
 
 func contents() -> String:
 	var list := PackedStringArray()
@@ -497,8 +509,12 @@ func advance_ai(dt:float):
 		var enemy = r.enemies[i]
 		if enemy.hp <= 0: continue
 		var distance = a.position.distance_to(player.position)
-		if distance > 14: continue
-		if hit(a.position+Vector3.UP*0.4,player.position,a) != player: continue
+		var seen:bool = distance <= 14 and hit(a.position+Vector3.UP*0.4,player.position,a) == player
+		a.get_node("Tag").visible = seen
+		var stride := sin(r.elapsed*9.0)*.39 if seen and distance>3 else 0.0
+		a.get_node("LeftLeg").rotation.x = stride
+		a.get_node("RightLeg").rotation.x = -stride
+		if not seen: continue
 		a.look_at(Vector3(player.position.x,a.position.y,player.position.z))
 		if distance > 3:
 			a.velocity = -a.basis.z*1.9
@@ -521,7 +537,10 @@ func _physics_process(dt):
 	timer -= dt
 	flash -= dt
 	r.cool = maxf(r.cool-dt,0)
-	gun.rotation.x = r.cool*0.4
+	var reload_phase := sin(maxf(r.reload,0)*PI/1.6)
+	gun.rotation.x = r.cool*.39-reload_phase*.32
+	gun.rotation.z = -.48*reload_phase
+	gun.position.y = -.315 + sin(r.elapsed*10)*minf(player.velocity.length(),5)*.0015
 	if r.reload > 0:
 		r.reload -= dt
 		if r.reload <= 0: r.shots = 12

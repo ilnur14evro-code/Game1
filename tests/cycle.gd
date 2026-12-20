@@ -42,6 +42,10 @@ func run():
 	scene.search()
 	assert(g.raid.bag == [1,2,0,0])
 	scene.pause_game()
+	var shadow_state = scene.sun.shadow_enabled
+	scene.toggle_shadows()
+	assert(scene.sun.shadow_enabled != shadow_state)
+	scene.toggle_shadows()
 	var t = g.raid.elapsed
 	await physics_frame
 	assert(g.raid.elapsed == t)
