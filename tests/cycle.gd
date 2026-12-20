@@ -93,6 +93,10 @@ func run():
 	assert(g.start())
 	assert(g.save())
 	var last = g.data.revision
+	var pending := FileAccess.open(g.path((last+1)%2)+".pending",FileAccess.WRITE)
+	pending.store_string("unfinished next revision")
+	pending.close()
+	assert(g.load_slot(1) and g.data.revision==last)
 	var f := FileAccess.open(g.path(last%2),FileAccess.WRITE)
 	f.store_string("incomplete")
 	f.close()
@@ -107,6 +111,7 @@ func run():
 			scene.player.position=g.point(j)+Vector3.UP*1.1
 			await physics_frame
 			await physics_frame
+			if scene.near!=j: print(zone,j,scene.near,scene.player.position,scene.hit(scene.eye.global_position,g.point(j)+Vector3.UP*.65,scene.player))
 			assert(scene.near==j)
 		scene.finish(false)
 	print("PASS: 10 scenes, 30 sites")

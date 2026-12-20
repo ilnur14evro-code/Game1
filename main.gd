@@ -147,7 +147,7 @@ func page(id:String,title:String):
 	column.custom_minimum_size.x = 984
 	column.add_theme_constant_override("separation",10)
 	panel.add_child(column)
-	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.4.1",18,MINT)
+	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.4.2",18,MINT)
 	line(title,32)
 
 func profiles():
@@ -1134,14 +1134,14 @@ func _physics_process(dt):
 	var hint=""
 	var foot=Vector3(player.position.x,0,player.position.z)
 	for i in 3:
-		if boxes[i].visible and foot.distance_to(game.point(i))<3.2:
+		if boxes[i].visible and foot.distance_to(game.point(i))<3.2 and not hit(eye.global_position,game.point(i)+Vector3.UP*.65,player):
 			near=i
 			hint="Обыскать   /   "+game.sites[i]
 	if player.position.distance_to(junction())<3.1:
 		near=3
 		hint="Развилка   /   Выбрать переход"
 	for i in r.drops.size():
-		if player.position.distance_to(r.drops[i][0])<2:
+		if player.position.distance_to(r.drops[i][0])<2 and not hit(eye.global_position,r.drops[i][0],player):
 			near=4+i
 			hint="Поднять   /   "+item_name(r.drops[i][1])
 			break

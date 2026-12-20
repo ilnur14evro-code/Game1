@@ -10,7 +10,7 @@ const EXITS = [Vector3(0,0,22),Vector3(0,0,-48),Vector3(3,0,-36),Vector3(-4,0,-9
 const POINTS = {
 	"VIL":[[-3,1],[3,-15],[-3,-32]], "FOR":[[5,0],[-8,-18],[4,-34]],
 	"PAS":[[-4,-3],[0,-17],[9,-31]], "QUA":[[6,1],[-5,-14],[9,-32]],
-	"SUB":[[-6,-4],[8,-13],[-5,-33]], "EST":[[4,0],[-7,-20],[7,-30]],
+	"SUB":[[-6,-4],[7,-10],[-5,-33]], "EST":[[4,0],[-7,-20],[7,-30]],
 	"CTY":[[-9,-2],[0,-19],[10,-32]], "RAI":[[5,-3],[9,-22],[-7,-32]],
 	"DAM":[[-6,-1],[5,-15],[8,-35]], "MIL":[[6,-3],[-9,-19],[4,-33]]}
 var slot := 1
@@ -79,17 +79,27 @@ func load_slot(number:int) -> bool:
 	return not exists or data.revision > 0
 
 func save() -> bool:
-	data.revision += 1
-	data.time = Time.get_unix_time_from_system()
-	var payload := var_to_str(data)
-	var file := FileAccess.open(path(data.revision % 2), FileAccess.WRITE)
-	if file:
-		file.store_line(payload.sha256_text())
-		file.store_string(payload)
-		file.flush()
-		if file.get_error() == OK: return true
-	data.revision -= 1
-	return false
+	var revision:int = data.revision + 1
+	var state := data.duplicate(false)
+	state.revision = revision
+	state.time = Time.get_unix_time_from_system()
+	var payload := var_to_str(state)
+	var destination := path(revision % 2)
+	var pending := destination + ".pending"
+	var file := FileAccess.open(pending, FileAccess.WRITE)
+	if not file: return false
+	file.store_line(payload.sha256_text())
+	file.store_string(payload)
+	file.flush()
+	var written := file.get_error() == OK
+	file.close()
+	if not written: return false
+	# Publish only a complete snapshot. The loader ignores unfinished writes.
+	if DirAccess.rename_absolute(pending, destination) != OK: return false
+	data.revision = revision
+	data.time = state.time
+	return true
+
 
 func add(inv:Dictionary,id:String,n:=1):
 	var total:int = inv.get(id,0)+n

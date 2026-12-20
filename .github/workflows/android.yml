@@ -48,4 +48,6 @@ jobs:
         with:
           tag_name: preview-${{ github.run_number }}
           files: Game1.apk
-          make_latest: true
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          make_latest: false
