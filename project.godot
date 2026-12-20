@@ -1,6 +1,6 @@
 config_version=5
 [application]
-config/name="Game1 Район"
+config/name="Game1 Долина"
 config/icon="res://village.svg"
 run/main_scene="res://main.tscn"
 [display]

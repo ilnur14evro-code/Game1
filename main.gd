@@ -147,7 +147,7 @@ func page(id:String,title:String):
 	column.custom_minimum_size.x = 984
 	column.add_theme_constant_override("separation",10)
 	panel.add_child(column)
-	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.4.0",18,MINT)
+	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.4.1",18,MINT)
 	line(title,32)
 
 func profiles():
@@ -956,16 +956,25 @@ func fire():
 			guard.target=player.position+Vector3(randf_range(-4,4),0,randf_range(-4,4))
 			guard.memory=12.0
 	var from=eye.global_position
-	var ray=PhysicsRayQueryParameters3D.create(from,from-eye.global_basis.z*110,1,[player.get_rid()])
+	var family:int = index / 3
+	var reach:float=[155.0,95.0,205.0][family]
+	var ray=PhysicsRayQueryParameters3D.create(from,from-eye.global_basis.z*reach,1,[player.get_rid()])
 	var result=get_world_3d().direct_space_state.intersect_ray(ray)
+	var muzzle:Vector3=gun.to_global(Vector3(0,0,-.94))
+	var fx=preload("res://shot_fx.gd").new()
+	district.add_child(fx)
+	fx.play(muzzle,result,not result.is_empty() and result.collider.has_meta("index"))
 	eye.rotation.x=minf(1.45,eye.rotation.x+(.005 if aiming else .012))
 	if result.is_empty() or not result.collider.has_meta("index"): return
 	var i=result.collider.get_meta("index")
 	var enemy=r.enemies[i]
 	if enemy.hp<=0: return
 	var h=result.position.y-enemy.pos.y
-	enemy.hp-=Campaign.DAMAGE[index]*(1.25 if h>.55 else (.65 if h<-.35 else 1.0))
-	overlay.marker=.18
+	var distance:float=from.distance_to(result.position)
+	var falloff:=lerpf(1.0,.62,smoothstep(reach*.36,reach,distance))
+	enemy.hp-=Campaign.DAMAGE[index]*falloff*(1.25 if h>.55 else (.65 if h<-.35 else 1.0))
+	var actor:CharacterBody3D=actors[i]
+	actor.set_meta("reaction",.2)
 	update_actor(i)
 	if enemy.hp<=0:
 		r.kills+=1
@@ -1009,7 +1018,16 @@ func advance_ai(dt:float):
 			enemy.memory=maxf(0,enemy.memory-dt)
 		var contact:bool=enemy.attention>=[.9,.6,.45][enemy.tier]
 		a.get_node("Tag").visible=contact
-		if not enemy.memory: continue
+		var reaction:float=a.get_meta("reaction",0.0)
+		var upper:Node3D=a.get_node("UpperBody")
+		upper.rotation.x=sin(r.elapsed*2.6)*.025-reaction*.58
+		a.set_meta("reaction",maxf(0,reaction-dt))
+		if not enemy.memory:
+			var patrol_direction=Vector3(sin(i*2.7),0,cos(i*2.7))
+			var patrol=enemy.get("patrol",enemy.pos)
+			enemy.patrol=patrol
+			var waypoint:Vector3=patrol+patrol_direction*(3 if sin(r.elapsed*.21+i)>0 else -3)
+			enemy.target=waypoint
 		var target=Vector3(enemy.target.x,a.position.y,enemy.target.z)
 		if a.position.distance_to(target)<.1: continue
 		a.look_at(target)
@@ -1020,12 +1038,19 @@ func advance_ai(dt:float):
 		a.get_node("LeftLeg").rotation.x=stride
 		a.get_node("RightLeg").rotation.x=-stride
 		if walk:
-			a.velocity=-a.basis.z*(2.5 if enemy.boss else 1.9)*(-1 if retreat else 1)
+			var heading:Vector3=-a.basis.z*(-1 if retreat else 1)
+			if a.test_move(a.transform,heading*.65):
+				var side:=1 if i%2==0 else -1
+				heading=heading.rotated(Vector3.UP,side*1.15)
+				if a.test_move(a.transform,heading*.65): heading=heading.rotated(Vector3.UP,-side*2.3)
+			a.velocity=heading*(2.5 if enemy.boss else (1.9 if enemy.memory else .85))
+			a.velocity.y=-3.0
 			a.move_and_slide()
 			enemy.pos=a.position
 		enemy.cool-=dt
 		if contact and enemy.cool<=0 and hit(a.position+Vector3.UP*.4,player.position,a)==player:
 			enemy.cool=2.2
+			a.set_meta("reaction",.13)
 			var armor=game.data.worn.A
 			var protection=Campaign.ARMOR[int(armor.substr(1))-1]*game.data.armor*.01 if armor else 0.0
 			var loss=(32 if enemy.boss else 10+2*enemy.tier)*(1-protection)

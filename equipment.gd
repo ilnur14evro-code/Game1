@@ -57,6 +57,10 @@ func rifle(index:=0,optic:=false):
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func guard(boss:bool):
+	var root := world
+	world = Node3D.new()
+	world.name = "UpperBody"
+	root.add_child(world)
 	var coat := "9d693a" if boss else "594c41"
 	var dark := "292c29"
 	var olive := "454b3f"
@@ -64,6 +68,9 @@ func guard(boss:bool):
 	oval(Vector3(0,.06,0),Vector3(.57,.85,.39),coat)
 	tube(Vector3(0,-.16,0),Vector3(.5,.28,.37),coat)
 	tube(Vector3(0,-.16,0),Vector3(.53,.09,.39),dark)
+	for side in [-1,1]:
+		piece(Vector3(side*.22,-.13,-.15),Vector3(.13,.25,.16),"6b6454","boards",Vector3(.08,0,side*.1))
+		oval(Vector3(side*.205,.38,-.035),Vector3(.25,.2,.29),coat)
 	oval(Vector3(0,.25,0),Vector3(.57,.48,.42),olive)
 	piece(Vector3(0,.15,-.184),Vector3(.365,.36,.078),olive)
 	piece(Vector3(0,.27,-.23),Vector3(.17,.043,.012),"d1a353")
@@ -90,7 +97,7 @@ func guard(boss:bool):
 	piece(Vector3(0,.279,-.37),Vector3(.102,.12,.333),"242526")
 	piece(Vector3(0,.181,-.42),Vector3(.064,.2,.08),olive)
 	flush()
-	var torso := world
+	var torso := root
 	for side in [-1,1]:
 		world = Node3D.new()
 		world.name = "LeftLeg" if side<0 else "RightLeg"

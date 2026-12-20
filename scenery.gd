@@ -62,7 +62,7 @@ func piece(pos:Vector3,size:Vector3,color:String,skin:="plain",angles:=Vector3.Z
 			var uv := Vector2(v.x,-v.y)
 			if absf(n.x)>0.5: uv.x = v.z
 			if absf(n.y)>0.5: uv.y = v.z
-			if skin=="road": uv.x += 3.5
+			if skin=="zinc" and absf(n.y)>.5: uv = Vector2(v.z,-v.x)
 			st.set_uv(uv/tile)
 		st.set_color(tint)
 		st.set_normal(rot*n)
@@ -188,20 +188,19 @@ func orchard(p:Vector3):
 		piece(p+branch,Vector3(1.5,1.42,1.5),["854523","ae6528","b78935","9c843a"][i%4],"plain",Vector3(.32,i,.7),"ball")
 
 func build():
-	solid(Vector3(0,-.5,0),Vector3(250,1,250),"a29b6d","soil")
-	solid(Vector3.ZERO,Vector3(7,.04,250),"a6967e","road")
+	terrain("VIL")
+	broken_perimeter("VIL")
 	for side in [-1,1]:
-		solid(Vector3(side*124,1,0),Vector3(1,2,250),"615d53")
-		solid(Vector3(0,1,side*124),Vector3(250,2,1),"615d53")
 		for i in range(-3,4):
 			section = floori(i/3.0)+3
 			house(side,i)
 		section = 11+side
-		for i in 72:
+		for i in 29:
 			var p := Vector3(side*rng.randf_range(16,54),0,rng.randf_range(-82,82))
+			p.y=ground_height(p.x,p.z,"VIL")
 			pine(p,rng.randf_range(6,14))
 			world.collider(p+Vector3.UP*2,Vector3(.4,4,.4))
-		for i in 30:
+		for i in 12:
 			pine(Vector3(rng.randf_range(-24,24),0,side*rng.randf_range(62,90)),rng.randf_range(8,15))
 		section = 6+side
 		for i in 460:
@@ -271,18 +270,17 @@ func gantry(z:float,width:float,h:float,col:String):
 func region(code:String):
 	rng.seed=code.hash()
 	var rural:=code in ["FOR","PAS","QUA"]
-	solid(Vector3(0,-.5,0),Vector3(150,1,160),"877c5e" if rural else "8e8980","soil" if rural else "plaster")
-	if code!="RAI": solid(Vector3.ZERO,Vector3(7,.04,150),"998669" if rural else "686c6c","road")
+	terrain(code)
+	broken_perimeter(code)
 	for side in [-1,1]:
-		solid(Vector3(side*46,1,0),Vector3(.6,2,130),"615a4d","brick")
-		solid(Vector3(0,1,side*63),Vector3(92,2,.6),"666052","brick")
 		section=11+side
-		for i in 38:
+		for i in 19:
 			var x:=rng.randf_range(14 if code=="FOR" else 29,53)
 			var p:=Vector3(side*x,0,rng.randf_range(-63,63))
+			p.y=ground_height(p.x,p.z,code)
 			pine(p,rng.randf_range(6,16))
 			world.collider(p+Vector3.UP*2,Vector3(.4,4,.4))
-		for i in 14:
+		for i in 7:
 			pine(Vector3(rng.randf_range(-27,27),0,side*rng.randf_range(52,68)),rng.randf_range(8,16))
 		section=side+3
 		for i in range(-4,3):
@@ -397,3 +395,45 @@ func shelter(rooms:Array):
 		for j in rooms[i]:
 			piece(pos+Vector3.UP*(1.15+j*.45),Vector3(1.6,.42,1.23),"637164","zinc")
 	flush()
+
+func ground_height(x:float,z:float,code:String) -> float:
+	var valley := 17.0 if code=="VIL" else 23.0
+	var edge := smoothstep(valley,valley+25,absf(x+sin(z*.054)*5))
+	var hill := 3.5+2.7*sin(z*.061+x*.039)+2.1*cos(x*.14-z*.037)
+	if code=="PAS": hill*=2.0
+	if code=="QUA": hill*=1.45
+	return edge*hill+smoothstep(54,73,absf(z))*(2.5+1.6*cos(x*.07))
+
+func terrain(code:String):
+	var rural := code in ["VIL","FOR","QUA","PAS"]
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for z in range(-130,130,2):
+		for x in range(-130,130,2):
+			for point in [Vector2(x,z),Vector2(x+2,z),Vector2(x,z+2),Vector2(x+2,z),Vector2(x+2,z+2),Vector2(x,z+2)]:
+				surface.add_vertex(Vector3(point.x,ground_height(point.x,point.y,code),point.y))
+	surface.generate_normals()
+	var terrain_mesh := MeshInstance3D.new()
+	terrain_mesh.mesh=surface.commit()
+	var mat := ShaderMaterial.new()
+	mat.shader=preload("res://ground.gdshader")
+	mat.set_shader_parameter("dirt",load("res://art/soil.png"))
+	mat.set_shader_parameter("gravel",load("res://art/road.png"))
+	mat.set_shader_parameter("soil_color",Color("9d9272" if rural else "92918b"))
+	mat.set_shader_parameter("winding",1.3 if rural else .45)
+	if code=="RAI": mat.set_shader_parameter("road_width",-1.0)
+	terrain_mesh.material_override=mat
+	terrain_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(terrain_mesh)
+	terrain_mesh.create_trimesh_collision()
+
+func broken_perimeter(code:String):
+	var base_radius:=64.0 if code=="VIL" else 57.0
+	for i in 36:
+		var angle:=TAU*i/36
+		var distance:=base_radius+7*sin(angle*3.0)+5*cos(angle*5.0)
+		var p:=Vector3(cos(angle)*distance,0,sin(angle)*distance)
+		p.y=ground_height(p.x,p.z,code)
+		var dim:=Vector3(14,7+2*sin(angle*4),10)
+		piece(p+Vector3.UP*.85,dim,"807d71","plaster",Vector3(.06,-angle,.13),"ball")
+		world.collider(p+Vector3.UP*1.6,Vector3(10,4.2,9))
