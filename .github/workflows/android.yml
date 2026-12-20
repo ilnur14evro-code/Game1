@@ -31,6 +31,7 @@ jobs:
           test -x "$JDK/bin/java"
           printf 'export/android/java_sdk_path = "%s"\n' "$JDK" >> ~/.config/godot/editor_settings-4.4.tres
           godot --headless --import
+          GODOT=godot bash tests/run.sh
           godot --headless --quit-after 4 > /tmp/test.log 2>&1
           cat /tmp/test.log
           if grep -q 'SCRIPT ERROR' /tmp/test.log; then exit 1; fi

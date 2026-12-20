@@ -8,12 +8,7 @@ var game = Campaign.new()
 var screen := "profiles"
 var menu := CanvasLayer.new()
 var column: VBoxContainer
-var action: Button
-var heal: Button
-var shoot: Button
-var pause_button: Button
 var prompt: Label
-var cross: Label
 var actors := []
 var boxes := []
 var near := -1
@@ -24,47 +19,65 @@ var autosave := 0.0
 var gun: Node3D
 
 
+const C=preload("res://catalog.gd")
+var overlay=preload("res://hud.gd").new()
+var options={"quality":1,"cap":60,"gyro":0,"shadows":true,"sensitivity":1.0,"scale":1.0,"alpha":.88,"layout":{},"fps":false,"volume":.6}
+var fingers:={}
+var held:=false
+var loaded:="VIL"
+var lamp:=SpotLight3D.new()
+var sound:=AudioStreamPlayer.new()
+var cache_batch:MultiMeshInstance3D
+var station:=-1
+var shop_id:=1
+
+
+var before_layout:={}
+var before_anchor:=Vector2.ZERO
+
+var last_motion:=0.0
+var gait:=0.0
+var fatigue_stop:=false
+var moving:=false
+var editor_bar:=HBoxContainer.new()
+
 func _ready():
 	super()
 	add_child(menu)
-	menu.layer = 5
-	get_tree().auto_accept_quit = false
-	get_tree().quit_on_go_back = false
-	eye.far = 180
-	hud.add_theme_color_override("font_outline_color", Color.BLACK)
-	hud.add_theme_constant_override("outline_size",6)
-	var prefs := ConfigFile.new()
-	if prefs.load("user://display.cfg") == OK:
-		sun.shadow_enabled = prefs.get_value("video","shadows",true)
-	edit.add_theme_stylebox_override("normal",style(Color("203537dc")))
-	edit.add_theme_stylebox_override("hover",style(Color("395856")))
-	hud.add_theme_stylebox_override("normal",style(Color("101d21af")))
-	hud.add_theme_constant_override("outline_size",2)
-	pause_button = field_button("Пауза",Vector2(-201,18),pause_game)
-	shoot = field_button("Огонь",Vector2(-226,-140),fire)
-	shoot.add_theme_stylebox_override("normal",style(Color("bd722d")))
-	heal = field_button("Гель",Vector2(-426,-104),use_gel)
-	heal.add_theme_stylebox_override("disabled",style(Color("17252ac9")))
-	heal.add_theme_color_override("font_disabled_color",Color("b1b8b4"))
-	action = field_button("Обыскать",Vector2(-226,-228),search)
-	prompt = Label.new()
+	menu.layer=5
+	get_tree().quit_on_go_back=false
+	get_tree().auto_accept_quit=false
+	hud.hide()
+	edit.hide()
+	edit.pressed.disconnect(toggle_edit)
+	overlay.scene=self
+	overlay.game=game
+	ui.add_child(overlay)
+	prompt=Label.new()
 	ui.add_child(prompt)
-	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	prompt.add_theme_font_size_override("font_size",22)
-	prompt.add_theme_constant_override("outline_size",6)
+	prompt.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	prompt.add_theme_font_size_override("font_size",19)
+	prompt.add_theme_constant_override("outline_size",4)
 	prompt.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	prompt.position = Vector2(get_viewport().get_visible_rect().size.x*0.5-380,92)
-	prompt.size = Vector2(760,72)
-	cross = Label.new()
-	ui.add_child(cross)
-	cross.text = "+"
-	cross.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	cross.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	cross.add_theme_font_size_override("font_size",32)
-	cross.add_theme_constant_override("outline_size",4)
-	cross.set_anchors_preset(Control.PRESET_CENTER)
-	cross.position = get_viewport().get_visible_rect().size*0.5-Vector2(24,48)
-	cross.size = Vector2(48,96)
+	prompt.position=Vector2(get_viewport().get_visible_rect().size.x*.5-316,63)
+	prompt.size=Vector2(632,64)
+	ui.add_child(editor_bar)
+	editor_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	editor_bar.position=Vector2(get_viewport().get_visible_rect().size.x*.5-270,133)
+	editor_bar.add_child(button("Сохранить",end_layout.bind(true),true))
+	editor_bar.add_child(button("Отмена",end_layout.bind(false)))
+	editor_bar.add_child(button("Сброс",reset_layout))
+	editor_bar.hide()
+	eye.add_child(lamp)
+	lamp.spot_range=23
+	lamp.light_energy=2.3
+	lamp.visible=false
+	add_child(sound)
+	sound.stream=load("res://art/shot.wav")
+	var cfg:=ConfigFile.new()
+	if cfg.load("user://controls.cfg")==OK:
+		for k in options: options[k]=cfg.get_value("settings",k,options[k])
+	apply_settings()
 	build_landmarks()
 	profiles()
 
@@ -90,14 +103,6 @@ func button(title:String, callback:Callable, primary:=false) -> Button:
 		b.add_theme_color_override("font_color",Color("132323"))
 		b.add_theme_color_override("font_hover_color",Color("132323"))
 	b.pressed.connect(callback)
-	return b
-
-func field_button(title:String,offset:Vector2,call:Callable) -> Button:
-	var b := button(title,call)
-	ui.add_child(b)
-	b.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT if offset.y < 0 else Control.PRESET_TOP_RIGHT)
-	b.position = offset + get_viewport().get_visible_rect().size * Vector2(1,1 if offset.y < 0 else 0)
-	b.size = Vector2(182,74)
 	return b
 
 func line(title:String,size:=22,color:=Color.WHITE,parent=null):
@@ -139,11 +144,11 @@ func page(id:String,title:String):
 	panel.add_theme_stylebox_override("panel",bg)
 	center_box.add_child(panel)
 	column = VBoxContainer.new()
-	column.custom_minimum_size.x = 900
-	column.add_theme_constant_override("separation",14)
+	column.custom_minimum_size.x = 984
+	column.add_theme_constant_override("separation",10)
 	panel.add_child(column)
-	line("GAME1    /    ДЕРЕВНЯ                                      ОФЛАЙН     •     0.2.1",18,MINT)
-	line(title,38)
+	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.4.0",18,MINT)
+	line(title,32)
 
 func profiles():
 	page("profiles","Выберите профиль")
@@ -180,77 +185,241 @@ func retry():
 		else: paused()
 
 func home():
-	var d = game.data
-	page("home","Убежище   /   Профиль %d" % game.slot)
-	line("%d ₽      •      %d XP      •      Выходы  %d      •      Потери  %d" % [d.cash,d.xp,d.wins,d.losses],24,GOLD)
-	line(d.summary if d.summary else "Загляните к Доктору за первым поручением.",21,MINT)
-	line(objective())
-	var r := row()
-	r.add_child(button("Доктор  •  Задания",doctor))
-	r.add_child(button("Склад и торговля",store))
-	line("В дорогу    /    Карабин с запасом патронов бесплатно    •    Гель ×%d" % d.packed,20)
-	column.add_child(button("Начать вылазку    →    Деревня",begin,true))
-	r = row()
+	var d=game.data
+	page("home","Убежище    /    %s ₽    •    Уровень %d"%[d.cash,game.level])
+	line("%d XP     /     Выходы %d     /     Потери %d     /     Победы в бою %d     /     Области %d из 10"%[d.xp,d.wins,d.losses,d.kills,d.visited.size()],20,MINT)
+	line(d.summary if d.summary else "Начните с поручения Доктора. Снаряжение можно сменить на складе.",20)
+	line(objective(),20,GOLD)
+	var r=row()
+	r.add_child(button("Задания",traders.bind(false)))
+	r.add_child(button("Торговля",traders.bind(true)))
+	r.add_child(button("Склад",store))
+	r=row()
+	r.add_child(button("Пройти в зал",hall))
+	r.add_child(button("Строительство",building))
+	r.add_child(button("Производство",workshop))
+	r.add_child(button("Навыки",skills))
+	line("%s    /    %s    /    Износ оружия %d%%    /    Взято вещей %d"%[weapon_name(),item_name(d.worn.A),100-d.condition,game.cells(d.packed)],20)
+	r=row()
+	r.add_child(button("Карта региона",maps))
+	r.add_child(button("Вылазка   →   "+C.MAPS[d.map][0],begin,true))
+	r=row()
 	r.add_child(button("Профили",profiles))
-	r.add_child(button("Сброс прогресса",resets))
+	r.add_child(button("Настройки",settings))
+	r.add_child(button("Сброс",resets))
+
+func item_name(id:String) -> String:
+	return C.ITEMS[id][0] if id else "Без защиты"
+
+func weapon_name() -> String:
+	return item_name("W%02d"%(game.weapon+1))
 
 func objective() -> String:
-	var d = game.data
-	if d.quest >= 5: return "Все пять поручений Деревни выполнены"
-	if d.report: return "Отчёт готов  •  Вернитесь к Доктору"
-	if not d.accepted: return "Свободный поиск  •  Собирайте припасы у жёлтых меток"
-	if not game.raid.is_empty() and game.ready_for_report(1):
-		return "Цель отмечена  •  " + ("Идите к дальнему выходу" if d.quest == 4 else "Эвакуируйтесь")
-	return Campaign.TASKS[d.quest]
+	var d=game.data
+	if not d.accepted: return "Свободный поиск   •   Выберите задание в убежище"
+	if d.report: return "Отчёт готов   •   "+C.TRADERS[d.trader]
+	var q=game.mission
+	return C.TRADERS[d.trader]+"   /   "+q[0]+"   •   "+C.MAPS[q[2]][0]
 
-func doctor():
-	page("doctor","Доктор   /   Деревня")
-	var d = game.data
-	var q:int = d.quest
-	if q < 5:
-		line("%02d    %s" % [q+1,Campaign.QUESTS[q]],28,GOLD)
-		line(Campaign.TASKS[q])
-		line("Награда    +%d ₽     +%d XP     +0,04 репутации" % [Campaign.REWARD[q],Campaign.XP[q]],21,MINT)
-		var b := button("Сдать задание" if d.accepted else "Принять задание",quest,true)
-		b.disabled = d.accepted and not (d.report or (q == 3 and d.stock[0] > 0))
-		column.add_child(b)
-	else: line("Спасибо за помощь. Деревня снова снабжена медикаментами.")
-	line("Репутация   %.2f     •     Выполнено   %d / 5" % [q*0.04,q])
-	column.add_child(button("В убежище",home))
+func maps():
+	var field:bool=not game.raid.is_empty()
+	page("maps","Каменогорский район   /   "+C.MAPS[game.zone][0])
+	if field:
+		line("Для перехода дойдите до дорожного знака в северной части карты.",19)
+		line("До развилки   %d м   •   Вещи остаются в рюкзаке"%game.raid.pos.distance_to(junction()),20,MINT)
+		for dest in C.MAPS[game.zone][2]:
+			var b=button("Перейти   →   "+C.MAPS[dest][0],transition.bind(dest))
+			b.disabled=game.raid.pos.distance_to(junction())>4
+			column.add_child(b)
+		column.add_child(button("Продолжить",resume,true))
+		return
+	var r
+	for i in 10:
+		if i%2==0: r=row()
+		var key=C.MAPS.keys()[i]
+		var prefix="◆   " if game.data.accepted and game.mission[2]==key else ""
+		r.add_child(button(prefix+C.MAPS[key][0],choose.bind(key),key==game.zone))
+	line("Можно начать в любом районе. Ромб отмечает активное поручение.",19,MINT)
+	column.add_child(button("Назад",home))
 
-func quest():
-	game.quest_action()
+func choose(key:String):
+	game.data.map=key
 	if persist(): home()
 
-func store():
-	var d = game.data
-	page("store","Склад    /    %d ₽" % d.cash)
-	for i in 4:
-		var r := row()
-		line("%s   ×%d" % [Campaign.ITEMS[i],d.stock[i]],21,Color.WHITE,r)
-		if i < 2:
-			var b := button("Купить  %d ₽" % Campaign.PRICE[i],trade.bind(i,true))
-			b.disabled = d.cash < Campaign.PRICE[i]
-			r.add_child(b)
-		if i < 3:
-			var b := button("Продать  %d ₽" % (Campaign.PRICE[i]/2),trade.bind(i,false))
-			b.disabled = d.stock[i] == 0
-			r.add_child(b)
-	var pack := button("Вернуть гель на склад" if d.packed else "Взять гель в вылазку   •   +20 здоровья",pack_gel,true)
-	pack.disabled = not d.packed and not d.stock[1]
-	column.add_child(pack)
+func junction() -> Vector3:
+	return Vector3(0,1,-39)
+
+func transition(dest:String):
+	if screen=="maps" and player.position.distance_to(junction())<=4 and game.travel(dest) and persist():
+		restore()
+		resume()
+
+func traders(shopping:=false):
+	page("contacts","Торговля" if shopping else "Поручения   /   Одно активное задание")
+	var r
+	for i in 8:
+		if i%2==0: r=row()
+		var title=C.TRADERS[i]+"   •   "+("Ранг %d"%game.rank(i) if shopping else "%d / 20"%game.data.progress[i])
+		var b=button(title,contact.bind(i,shopping),i==game.data.trader)
+		b.disabled=not shopping and game.data.accepted and i!=game.data.trader
+		r.add_child(b)
+	column.add_child(button("Назад",home))
+
+func contact(i:int,shopping:bool):
+	if shopping:
+		shop_id=i
+		market()
+	else:
+		game.data.trader=i
+		doctor()
+
+func doctor():
+	var d=game.data
+	var t=d.trader
+	var q=game.mission
+	page("doctor",C.TRADERS[t]+"    /    %d из 20"%d.progress[t])
+	if not q.is_empty():
+		line(q[0]+"   •   "+C.MAPS[q[2]][0],25,GOLD)
+		var description:String=q[3]
+		for id in C.ITEMS:
+			description=description.replace("IT-"+id,item_name(id))
+		line(description,17)
+		line("Уровень %d    /    +%d ₽    +%d XP    +0,04 доверия"%[q[1],q[4],q[5]],20,MINT)
+		var b=button("Сдать задание" if d.accepted else "Принять задание",quest,true)
+		b.disabled=game.level<q[1] or (d.accepted and not (d.report or (game.step==3 and game.contains(d.stock,q[6]))))
+		column.add_child(b)
+		if d.accepted and not d.report: column.add_child(button("Отменить поручение",cancel_job))
+	else: line("Цепочка завершена")
+	line("Репутация   %.2f"%(d.progress[t]*.04),20)
 	column.add_child(button("В убежище",home))
 
-func pack_gel():
-	var d = game.data
-	d.stock[1] += 1 if d.packed else -1
-	d.packed = 1-d.packed
+func cancel_job():
+	game.data.accepted=false
+	if persist(): home()
+
+func quest():
+	if game.quest_action() and persist(): home()
+
+func pager(n:int,total:int,callback:Callable,back:Callable):
+	var r=row()
+	if n>0: r.add_child(button("←",callback.bind(n-1)))
+	r.add_child(button("Назад",back))
+	if n+1<total: r.add_child(button("→",callback.bind(n+1)))
+
+func market(n:=0):
+	var t=shop_id
+	var d=game.data
+	var products=C.SHOPS[t].keys()
+	page("shop",C.TRADERS[t]+"   /   %d ₽   •   Ранг %d"%[d.cash,game.rank(t)])
+	line("Оборот %d ₽     /     Репутация %.2f     /     Уровень %d"%[d.turn[t],d.progress[t]*.04,game.level],19,MINT)
+	for id in products.slice(n*5,n*5+5):
+		var r=row()
+		var price=C.ITEMS[id][1]
+		var rank=C.SHOPS[t][id]
+		var desc=item_name(id)
+		if id[0]=="W":
+			var w=int(id.substr(1))-1
+			desc+="  •  Урон %d   /   %.2f с"%[Campaign.DAMAGE[w],Campaign.INTERVAL[w]]
+		line(desc,19,Color.WHITE,r)
+		var b=button("Купить  %d ₽"%price if game.rank(t)>=rank else "Ранг %d"%rank,deal.bind(id,true,n))
+		b.disabled=game.rank(t)<rank or d.cash<price or game.cells(d.stock)+C.ITEMS[id][3]>game.storage()
+		r.add_child(b)
+	line("Продажа со склада   •   Покупатель — "+C.TRADERS[t],18)
+	column.add_child(button("Продать вещи",store))
+	pager(n,ceili(products.size()/5.0),market,traders.bind(true))
+
+func deal(id:String,buy:bool,n:int):
+	if game.trade(id,buy,shop_id) and persist():
+		if buy: market(n)
+		else: store(n)
+
+func store(n:=0):
+	var d=game.data
+	n=clampi(n,0,maxi(0,ceili(d.stock.size()/5.0)-1))
+	page("store","Склад   %d / %d    •    %d ₽"%[game.cells(d.stock),game.storage(),d.cash])
+	line("Продажа   /   "+C.TRADERS[shop_id]+"     •     Экипировано   /   "+weapon_name()+"  "+item_name(d.worn.A),19,MINT)
+	for id in d.stock.keys().slice(n*5,n*5+5):
+		var r=row()
+		line("%s   ×%d"%[item_name(id),d.stock[id]],19,Color.WHITE,r)
+		if id[0] in ["A","B","W","M","U"]:
+			r.add_child(button("Взять" if id[0]=="U" else "Надеть",equip.bind(id,n)))
+		if C.ITEMS[id][1]>0:
+			r.add_child(button("Продать  %d"%int(C.ITEMS[id][1]*(.5+.03*game.skill(7))),deal.bind(id,false,n)))
+	var actions=row()
+	actions.add_child(button("Комплект",kit))
+	actions.add_child(button("Ремонт  %d ₽"%game.repair_price(),repair))
+	pager(n,ceili(d.stock.size()/5.0),store,home)
+
+func equip(id:String,n:int):
+	if game.equip(id):
+		if persist(): store(n)
+	else:
+		page("locked","Не удалось взять предмет")
+		line("Проверьте вместимость, совместимость модулей и состояние экипировки.")
+		column.add_child(button("На склад",store.bind(n)))
+
+func kit():
+	var d=game.data
+	page("kit","Комплект    /    %d из %d"%[game.cells(d.packed),game.capacity()])
+	for k in d.worn:
+		if d.worn[k]: line(item_name(d.worn[k]),19)
+	line(describe(d.packed).left(90),18,MINT)
+	column.add_child(button("Вернуть расходники",unpack))
+	column.add_child(button("На склад",store))
+
+func unpack():
+	game.merge(game.data.stock,game.data.packed)
+	game.data.packed.clear()
 	if persist(): store()
 
-func trade(i:int,buy:bool):
-	game.trade(i,buy)
+func repair():
+	game.repair()
 	if persist(): store()
 
+func building(n:=0):
+	page("building","Развитие убежища   /   %d ₽"%game.data.cash)
+	for i in range(n*4,n*4+4):
+		var r=row()
+		var tier=game.data.rooms[i]
+		var dep=C.ROOMS[i][1]
+		var locked=dep>0 and not game.data.rooms[dep-1]
+		line(C.ROOMS[i][0]+"   %d / 3"%tier,19,Color.WHITE,r)
+		var cost=[20000,60000,120000,0][tier]
+		var b=button("Нужно: "+C.ROOMS[dep-1][0] if locked else ("Улучшить  %d ₽"%cost if tier<3 else "Готово"),upgrade.bind(i,n))
+		b.disabled=locked or tier>=3 or cost>game.data.cash
+		r.add_child(b)
+		line(C.ROOMS[i][2],16,MINT)
+	pager(n,4,building,home)
+
+func upgrade(i:int,n:int):
+	if game.improve(i) and persist(): building(n)
+
+func describe(inv:Dictionary) -> String:
+	var parts:=PackedStringArray()
+	for id in inv: parts.append("%s ×%d"%[item_name(id),inv[id]])
+	return ", ".join(parts) if parts.size() else "Пусто"
+
+func workshop(n:=0):
+	page("craft","Производство    /    %d ₽"%game.data.cash)
+	for i in range(n*3,n*3+3):
+		var rc=C.CRAFT[i]
+		line("%s %d   /   %s"%[C.ROOMS[rc[0]][0],rc[1],describe(rc[2])],19,MINT)
+		var fee=ceili(rc[3]*(1-.1*game.skill(8)))
+		var b=button("%s   •   %d ₽"%[describe(rc[4]),fee],make_item.bind(i,n))
+		b.disabled=game.data.rooms[rc[0]]<rc[1] or not game.contains(game.data.stock,rc[2]) or game.data.cash<fee or game.cells(game.data.stock)-game.cells(rc[2])+game.cells(rc[4])>game.storage()
+		column.add_child(b)
+	pager(n,2,workshop,home)
+
+func make_item(i:int,n:int):
+	if game.craft(i) and persist(): workshop(n)
+
+func skills():
+	page("skills","Практика    /    Уровень %d"%game.level)
+	var names=["Выносливость","Переноска","Укладка","Навигация","Лечение","Ремонт","Бой","Торговля","Производство","Документы"]
+	for i in 5:
+		var r=row()
+		for j in [i,i+5]: line("%s    %.1f / 50"%[names[j],game.skill(j)*50],21,MINT,r)
+	column.add_child(button("Назад",home))
 func resets():
 	page("reset","Сброс профиля %d" % game.slot)
 	for i in 3:
@@ -259,16 +428,40 @@ func resets():
 
 func confirm(i:int):
 	page("confirm","Подтвердите сброс")
-	line(["Будут сброшены задания, опыт и статистика.","Будут заменены деньги, склад и снаряжение.","Будет заменён весь текущий профиль."][i])
+	line(["Сбросятся опыт, снаряжение и задания. Деньги и склад сохранятся.","Склад, деньги и помещения обнулятся. Комплект сохранится.","Будет заменён весь текущий профиль."][i])
 	column.add_child(button("Отмена",home,true))
+	line("Склад: %d яч.    /    Комплект: %s    /    %d ₽"%[game.cells(game.data.stock),weapon_name(),game.data.cash],19,MINT)
 	column.add_child(button("Подтверждаю сброс",wipe.bind(i)))
 
 func wipe(i:int):
+	if not game.raid.is_empty(): return
 	var defaults = game.dict_default()
+	var d=game.data
+	var backup=FileAccess.open("user://slot-%d-before-reset-%d.save"%[game.slot,d.revision],FileAccess.WRITE)
+	if not backup: return
+	var payload=var_to_str(d)
+	backup.store_line(payload.sha256_text())
+	backup.store_string(payload)
+	backup.flush()
+	if backup.get_error()!=OK: return
+	backup.close()
+	d.history.append([Time.get_unix_time_from_system(),i,d.wins,d.losses])
+	if i==2:
+		d.claimed.clear()
+		d.visited.clear()
+	if i!=1:
+		d.worn={"W":"","A":"","B":"","M":"","O":""} if i==0 else defaults.worn
+		d.packed.clear()
+		d.armor=100.0
+		d.condition=100.0
+	if i==1:
+		d.stock.clear()
+		d.cash=0
+		d.rooms=defaults.rooms
 	if i != 1:
-		for k in ["quest","accepted","report","xp","wins","losses"]: game.data[k] = defaults[k]
-	if i != 0:
-		for k in ["cash","stock","packed"]: game.data[k] = defaults[k]
+		for k in ["progress","accepted","report","turn","skills","xp","wins","losses","kills"]: game.data[k] = defaults[k]
+	if i == 2:
+		for k in ["cash","stock","packed","rooms","worn","armor","condition"]: game.data[k] = defaults[k]
 	game.data.summary = ""
 	if persist(): home()
 
@@ -286,7 +479,7 @@ func model(parent:Node3D,pos:Vector3,dimensions:Vector3,color:String) -> MeshIns
 
 func sign_at(pos:Vector3,title:String,color:Color) -> Label3D:
 	var l := Label3D.new()
-	add_child(l)
+	district.add_child(l)
 	l.text = title
 	l.modulate = color
 	l.position = pos
@@ -298,27 +491,42 @@ func sign_at(pos:Vector3,title:String,color:Color) -> Label3D:
 	return l
 
 func build_landmarks():
+	boxes.clear()
 	for i in 3:
-		var p = Campaign.POINTS[i]
-		var crate := Node3D.new()
-		add_child(crate)
-		crate.position = p
+		var p=game.point(i)
+		var crate:=Node3D.new()
+		district.add_child(crate)
+		crate.position=p
 		Equipment.new(crate).chest()
 		boxes.append(crate)
-		sign_at(p+Vector3.UP*2.7,Campaign.SITES[i],GOLD)
-		var e = Campaign.EXITS[i]
-		model(self,e+Vector3.UP*0.055,Vector3(4,0.02,4),"4c997c")
-		for x in [-2,2]:
-			model(self,e+Vector3(x,1.5,0),Vector3(0.13,3,0.13),"75e5ad")
-		sign_at(e+Vector3.UP*3.3,Campaign.GATES[i],MINT)
-	# Clinic cross and orchard
-	model(self,Vector3(-5.8,2.4,2),Vector3(0.1,1.2,0.35),"e34436")
-	model(self,Vector3(-5.8,2.4,2),Vector3(0.1,0.35,1.2),"e34436")
-	gun = Node3D.new()
+		sign_at(p+Vector3.UP*2.35,game.sites[i],GOLD)
+	for i in gate_count():
+		var e=Campaign.EXITS[i]
+		for side in [-1,1]:
+			model(district,e+Vector3(side*2,1.15,0),Vector3(.1,2.3,.1),"554834")
+			model(district,e+Vector3(side*2,2,0),Vector3(.16,.42,.16),"6bca94")
+			for axis in [-1,1]:
+				model(district,e+Vector3(side*1.65,.12,axis*2),Vector3(.7,.02,.1),"57b78c")
+				model(district,e+Vector3(side*2,.12,axis*1.65),Vector3(.1,.02,.7),"57b78c")
+		sign_at(e+Vector3.UP*2.6,Campaign.GATES[i]+("  8 000 ₽" if i==3 else ""),MINT)
+	model(district,junction()+Vector3(1.7,.3,0),Vector3(.12,2.6,.12),"6b6355")
+	model(district,junction()+Vector3(1.7,1.2,0),Vector3(2,.62,.1),"384e59")
+	sign_at(junction()+Vector3(1.7,1.2,.09),"ПЕРЕХОД",Color.WHITE)
+	if game.zone=="VIL":
+		model(district,Vector3(-5.8,2.4,2),Vector3(.1,1.2,.35),"a53424")
+		model(district,Vector3(-5.8,2.4,2),Vector3(.1,.35,1.2),"a53424")
+
+func gate_count() -> int:
+	return 4 if game.zone in ["CTY","RAI","MIL"] else 3
+
+func build_weapon():
+	if gun: gun.queue_free()
+	gun=Node3D.new()
 	eye.add_child(gun)
-	Equipment.new(gun).rifle()
-	gun.position = Vector3(.195,-.315,-.195)
-	gun.rotation.y = .155
+	Equipment.new(gun).rifle(game.weapon,game.data.worn.O!="")
+	gun.position=Vector3(.195,-.315,-.195)
+	gun.rotation.y=.155
+	gun.scale.z=[1,.77,1.14][game.weapon/3]
 
 func spawn_actor(i:int):
 	var a := CharacterBody3D.new()
@@ -328,7 +536,8 @@ func spawn_actor(i:int):
 	var col := CollisionShape3D.new()
 	col.shape = CapsuleShape3D.new()
 	a.add_child(col)
-	Equipment.new(a).guard(i==2)
+	a.rotation.y=game.raid.enemies[i].yaw
+	Equipment.new(a).guard(game.raid.enemies[i].boss)
 	var tag = sign_at(Vector3.ZERO,"",Color("ff946b"))
 	tag.reparent(a,false)
 	tag.position = Vector3.UP*1.18
@@ -345,7 +554,7 @@ func update_actor(i:int):
 	a.visible = hp > 0
 	a.collision_layer = 1 if hp > 0 else 0
 	a.collision_mask = a.collision_layer
-	a.get_node("Tag").text = ("Староста" if i==2 else "Дозорный") + "  %d" % hp
+	a.get_node("Tag").text = (game.boss[0] if game.raid.enemies[i].boss else ["Патруль","Охрана","Опытный"][game.raid.enemies[i].tier]) + "  %d" % hp
 
 func begin():
 	if game.start() and persist():
@@ -353,6 +562,19 @@ func begin():
 		resume()
 
 func restore():
+	if loaded!=game.zone:
+		loaded=game.zone
+		load_district(loaded)
+		build_landmarks()
+	build_weapon()
+	crouch=false
+	sprint=false
+	aiming=false
+	fatigue_stop=false
+	eye.position.y=.65
+	eye.fov=75
+	player.get_child(0).shape.height=2.0
+	player.get_child(0).position.y=0
 	var r = game.raid
 	player.position = r.pos
 	player.rotation.y = r.yaw
@@ -363,56 +585,203 @@ func restore():
 		a.queue_free()
 	actors.clear()
 	for i in r.enemies.size(): spawn_actor(i)
-	for i in 3: boxes[i].visible = not r.taken[i]
+	if is_instance_valid(cache_batch): cache_batch.queue_free()
+	cache_batch=preload("res://cache_batch.gd").new()
+	district.add_child(cache_batch)
+	cache_batch.build(r.caches)
+	for i in 3: boxes[i].visible = not r.loot[i].is_empty()
 	timer = 0
 	flash = 0
 	autosave = 0
 	near = -1
-	action.hide()
 
 func resume():
-	screen = "raid"
+	screen="raid"
 	menu.hide()
 	ui.show()
 	reset_input()
-	edit.position = Vector2(get_viewport().get_visible_rect().size.x-407,22)
+	fingers.clear()
+	held=false
+	overlay.queue_redraw()
 
 func snapshot():
-	var r = game.raid
-	r.pos = player.position
-	r.yaw = player.rotation.y
-	r.pitch = eye.rotation.x
+	var r=game.raid
+	r.pos=player.position
+	r.yaw=player.rotation.y
+	r.pitch=eye.rotation.x
+	game.sync_zone()
 	return persist()
 
 func pause_game():
-	if screen != "raid": return
-	if editing: toggle_edit()
+	if screen=="hall": home()
+	if screen!="raid": return
+	if editing: end_layout(false)
 	if snapshot(): paused()
 
 func paused():
-	page("pause","Пауза    /    Деревня")
-	line(objective(),23,GOLD)
-	line("Рюкзак    •    " + contents())
-	line("Слева движение, справа обзор. На ПК — WASD, перетаскивание и F.",19)
-	line("Жёлтые ящики — добыча. Зелёная площадка — выход за 5 секунд.",19,MINT)
-	var options := row()
-	options.add_child(button("Продолжить",resume,true))
-	options.add_child(button("Тени   •   " + ("Вкл" if sun.shadow_enabled else "Выкл"),toggle_shadows))
+	page("pause","Пауза   /   "+C.MAPS[game.zone][0])
+	line(objective(),20,GOLD)
+	line("Огонь с двух сторон • Прицел справа • Стрелки вверх — бег и прыжок",19)
+	line("Переходы у дорожных указателей. Для выхода оставайтесь в зоне 5 секунд.",19,MINT)
+	var r=row()
+	r.add_child(button("Продолжить",resume,true))
+	r.add_child(button("Настройки",settings))
+	r.add_child(button("Редактор HUD",edit_layout))
+	r=row()
+
+	r.add_child(button("Рюкзак",inventory))
 	column.add_child(button("Сохранить и выйти к профилям",profiles))
 	column.add_child(button("Прервать вылазку",abandon))
 
-func toggle_shadows():
-	sun.shadow_enabled = not sun.shadow_enabled
-	var prefs := ConfigFile.new()
-	prefs.set_value("video","shadows",sun.shadow_enabled)
-	prefs.save("user://display.cfg")
-	paused()
+func apply_settings():
+	sun.shadow_enabled=options.shadows
+	var q=options.quality
+	sun.directional_shadow_max_distance=[18,30,40,55][q]
+	eye.far=[90,140,190,230][q]
+	get_viewport().scaling_3d_scale=[.55,.7,.85,1.0][q]
+	get_viewport().msaa_3d=Viewport.MSAA_2X if q>=2 else Viewport.MSAA_DISABLED
+	Engine.max_fps=options.cap
+	sensitivity=options.sensitivity
+	overlay.radius_scale=options.scale
+	overlay.modulate.a=options.alpha
+	overlay.controls=options.layout
+	sound.volume_db=linear_to_db(maxf(options.volume,.0001))
+
+func save_settings():
+	var cfg:=ConfigFile.new()
+	cfg.set_value("hud","stick",anchor)
+	for k in options: cfg.set_value("settings",k,options[k])
+	cfg.save("user://controls.cfg")
+
+func settings():
+	page("settings","Управление и графика")
+	var r=row()
+	for i in 4:
+		r.add_child(button(["Экономия","Средняя","Высокая","Ультра"][i],set_option.bind("quality",i),options.quality==i))
+	r=row()
+	r.add_child(button("Тени  "+("Вкл" if options.shadows else "Выкл"),set_option.bind("shadows",not options.shadows)))
+	r.add_child(button("%d FPS"%options.cap,set_option.bind("cap",{30:60,60:90,90:120,120:30}[options.cap])))
+	r.add_child(button("Счётчик  "+("Вкл" if options.fps else "Выкл"),set_option.bind("fps",not options.fps)))
+	r.add_child(button("Гиро  "+["Выкл","Прицел","Вкл"][options.gyro],set_option.bind("gyro",(options.gyro+1)%3)))
+	for s in [["sensitivity","Чувствительность",.25,3.0],["scale","Размер кнопок",.75,1.12],["alpha","Прозрачность HUD",.35,1.0],["volume","Громкость",0,1.0]]:
+		r=row()
+		line(s[1],20,MINT,r)
+		var slider:=HSlider.new()
+		slider.min_value=s[2]
+		slider.max_value=s[3]
+		slider.step=.01
+		slider.value=options[s[0]]
+		slider.custom_minimum_size=Vector2(520,50)
+		slider.value_changed.connect(adjust.bind(s[0]))
+		r.add_child(slider)
+	line("На телефоне гироскоп работает при наличии датчика. Размер и положение кнопок сохраняются.",17)
+	column.add_child(button("Готово",close_settings,true))
+
+func adjust(value:float,key:String):
+	options[key]=value
+	apply_settings()
+	save_settings()
+
+func set_option(k:String,v):
+	options[k]=v
+	if k=="quality": options.shadows=v!=0
+	apply_settings()
+	save_settings()
+	settings()
+
+func close_settings():
+	save_settings()
+	if game.raid.is_empty(): home()
+	else: paused()
+
+func edit_layout():
+	before_layout=options.layout.duplicate()
+	before_anchor=anchor
+	editing=true
+	editor_bar.show()
+	resume()
+	prompt.text="Перетащите кнопки и джойстик"
+	pads.queue_redraw()
+
+func reset_layout():
+	options.layout.clear()
+	anchor=Vector2(.135,.76)
+	pads.queue_redraw()
+	overlay.queue_redraw()
+
+func end_layout(save:bool):
+	if not save:
+		options.layout=before_layout
+		anchor=before_anchor
+		apply_settings()
+	else: save_settings()
+	editing=false
+	editor_bar.hide()
+	reset_input()
+	resume()
+
+func inventory(n:=0):
+	var r=game.raid
+	var keys:Array=r.bag.keys()
+	for k in r.safe:
+		if not k in keys: keys.append(k)
+	n=clampi(n,0,maxi(0,ceili(keys.size()/4.0)-1))
+	page("inventory","Рюкзак  %d / %d    •    %.1f кг    •    Защита  %d / 4"%[game.cells(r.bag),game.capacity(),game.mass(),game.cells(r.safe)])
+	line("Сытость %d    Вода %d    Тепло %d    Усталость %d    Травмы %d"%[r.food,r.water,r.warmth,r.fatigue,r.injury],19,MINT)
+	for id in keys.slice(n*4,n*4+4):
+		var line_row=row()
+		line("%s ×%d    /    %d в защите"%[item_name(id),r.bag.get(id,0),r.safe.get(id,0)],18,Color.WHITE,line_row)
+		if r.bag.has(id):
+			if id[0]=="U": line_row.add_child(button("Применить",use_item.bind(id,n)))
+			if id[0] in ["U","C","D"] and game.cells(r.safe)+C.ITEMS[id][3]<=4:
+				line_row.add_child(button("Защитить",transfer.bind(id,true,n)))
+			line_row.add_child(button("Оставить",drop_item.bind(id,n)))
+		if r.safe.has(id): line_row.add_child(button("В рюкзак",transfer.bind(id,false,n)))
+	line("Защищённые вещи сохранятся при гибели. Оставленное можно подобрать рядом.",17)
+	pager(n,ceili(keys.size()/4.0),inventory,resume)
+
+func transfer(id:String,protect:bool,n:int):
+	var r=game.raid
+	var src=r.bag if protect else r.safe
+	var dst=r.safe if protect else r.bag
+	if src.has(id) and game.cells(dst)+C.ITEMS[id][3]<=(4 if protect else game.capacity()):
+		game.add(src,id,-1)
+		game.add(dst,id)
+		if snapshot(): inventory(n)
+
+func drop_item(id:String,n:int):
+	if not game.raid.bag.has(id): return
+	game.add(game.raid.bag,id,-1)
+	game.raid.drops.append([player.position,id])
+	if snapshot(): inventory(n)
+
+func use_item(id:String,n:=-1):
+	var r=game.raid
+	if not r.bag.has(id): return
+	match id:
+		"U01","U02","U03": r.reserve+=[12,24,48][int(id.substr(1))-1]
+		"U04":
+			if r.injury==0: return
+			r.injury-=1
+		"U05":
+			if r.hp>=100: return
+			r.hp=minf(100,r.hp+20)
+			game.practice(4,10)
+		"U06": r.splint=240.0
+		"U07": r.water=minf(100,r.water+35)
+		"U08": r.food=minf(100,r.food+35)
+		"U09":
+			r.warmth=minf(100,r.warmth+15)
+			r.water=minf(100,r.water+10)
+		"U10": r.heat=10
+		"U11": r.lamp=1080.0
+		"U12": r.heat=maxi(5,r.heat)
+		_: return
+	game.add(r.bag,id,-1)
+	if snapshot() and n>=0: inventory(n)
 
 func contents() -> String:
-	var list := PackedStringArray()
-	for i in 4:
-		if game.raid.bag[i]: list.append("%s ×%d" % [Campaign.ITEMS[i],game.raid.bag[i]])
-	return ", ".join(list) if list.size() else "Пусто"
+	return describe(game.raid.bag).left(80)
 
 func abandon():
 	page("abandon","Прервать вылазку?")
@@ -429,165 +798,355 @@ func _notification(what):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:
 		pause_game()
 	if what in [NOTIFICATION_WM_GO_BACK_REQUEST,NOTIFICATION_WM_CLOSE_REQUEST]:
-		if screen == "raid": pause_game()
+		if screen in ["raid","hall"]: pause_game()
 		elif screen != "error": get_tree().quit()
 
 func _input(e):
-	if screen != "raid": return
+	if not screen in ["raid","hall"]: return
 	if e is InputEventKey and e.pressed and not e.echo:
-		match e.keycode:
-			KEY_ESCAPE: pause_game()
-			KEY_F: fire()
-			KEY_E: search()
-			KEY_H: use_gel()
+		if e.keycode==KEY_ESCAPE: pause_game()
+		elif not editing:
+			var keys={KEY_F:"fire",KEY_E:"action",KEY_H:"heal",KEY_TAB:"bag",KEY_C:"crouch",KEY_SPACE:"jump",KEY_SHIFT:"run",KEY_R:"reload",KEY_Q:"aim"}
+			if keys.has(e.keycode): command(keys[e.keycode])
 		return
-	if editing:
-		super(e)
+	var pointer=-1
+	var pressed=false
+	var released=false
+	var pos:=Vector2.ZERO
+	if e is InputEventScreenTouch or e is InputEventScreenDrag:
+		pointer=e.index
+		pos=e.position
+		if e is InputEventScreenTouch:
+			pressed=e.pressed
+			released=not pressed
+	elif e is InputEventMouseButton or e is InputEventMouseMotion:
+		if OS.has_feature("mobile") or e.device==-1: return
+		pointer=1000
+		pos=e.position
+		if e is InputEventMouseButton:
+			pressed=e.pressed
+			released=not pressed
+	else: return
+	if pressed:
+		if editing and editor_bar.get_global_rect().has_point(pos): return
+		var k=overlay.pick(pos)
+		if k:
+			fingers[pointer]=k
+			if not editing: command(k)
+			return
+	if fingers.has(pointer):
+		var key=fingers[pointer]
+		if released:
+			fingers.erase(pointer)
+			held="fire" in fingers.values() or "secondary" in fingers.values()
+		elif editing:
+			var gap=Vector2.ONE*(overlay.radius(key)+6)
+			if not editor_bar.get_global_rect().grow(15).has_point(pos):
+				options.layout[key]=pos.clamp(gap,overlay.size-gap)/overlay.size
+				overlay.queue_redraw()
+		elif key=="fire" and e is InputEventScreenDrag: look(e.relative)
 		return
-	if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT and not OS.has_feature("mobile"):
-		player.rotate_y(-e.relative.x*0.004)
-		eye.rotation.x = clampf(eye.rotation.x-e.relative.y*0.004,-1.45,1.45)
-	if e is InputEventScreenTouch and e.pressed:
-		for b in [pause_button,shoot,action,heal]:
-			if b.visible and b.get_global_rect().has_point(e.position): return
+	if pointer==1000:
+		if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			if editing:
+				anchor=pos/overlay.size
+				anchor=center()/overlay.size
+				pads.queue_redraw()
+			else: look(e.relative)
+		return
 	super(e)
 
+func look(delta:Vector2):
+	player.rotate_y(-delta.x*.00349*sensitivity*look_scale)
+	eye.rotation.x=clampf(eye.rotation.x-delta.y*.00297*sensitivity*look_scale,-1.45,1.45)
+
+func command(k:String):
+	if screen=="hall":
+		if k=="pause": home()
+		elif k=="action": counter()
+		return
+	var r=game.raid
+	match k:
+		"pause": pause_game()
+		"bag":
+			if snapshot(): inventory()
+		"action": search()
+		"fire","secondary":
+			held="fire" in fingers.values() or "secondary" in fingers.values()
+			fire()
+		"heal": use_item("U05")
+		"aim":
+			aiming=not aiming
+			sprint=false
+		"reload":
+			if r.reserve>0 and r.shots<game.magazine and r.reload<=0: r.reload=1.6
+		"run":
+			sprint=not sprint
+			aiming=false
+			if crouch: stance()
+		"crouch": stance()
+		"jump":
+			if player.is_on_floor() and r.stamina>=12 and game.mass()<45 and not crouch:
+				player.velocity.y=7.1
+				r.stamina-=12
+				r.rest=1.2
+
+func stance():
+	if crouch and hit(player.position,player.position+Vector3.UP*1.04,player): return
+	crouch=not crouch
+	sprint=false
+	player.get_child(0).shape.height=1.3 if crouch else 2.0
+	player.get_child(0).position.y=-.35 if crouch else 0.0
+
 func toast(message:String):
-	note = message
-	timer = 1.8
+	note=message
+	timer=2
 
 func search():
-	if screen != "raid" or near < 0: return
-	var r = game.raid
-	if game.data.accepted and game.data.quest == 4 and near == 2 and not r.visited[0]:
-		toast("Сначала отметьтесь у медпункта")
+	if screen!="raid" or near<0: return
+	var r=game.raid
+	if near==3:
+		if snapshot(): maps()
 		return
-	game.search(near)
-	boxes[near].hide()
-	var items = r.loot[near]
-	toast("%s   +   %s" % [Campaign.ITEMS[items[0]],Campaign.ITEMS[items[1]]])
-	near = -1
-	action.hide()
+	if near>=1000:
+		var index=near-1000
+		toast(game.loot_cache(index))
+		if r.caches[index].taken: cache_batch.hide_cache(index)
+	elif near>=4:
+		var drop=r.drops[near-4]
+		if game.cells(r.bag)+C.ITEMS[drop[1]][3]>game.capacity():
+			toast("Рюкзак заполнен")
+			return
+		game.add(r.bag,drop[1])
+		r.drops.remove_at(near-4)
+		toast(item_name(drop[1]))
+	else:
+		var found=game.search(near)
+		boxes[near].visible=not r.loot[near].is_empty()
+		if not r.visited[near]: toast("Сначала проверьте "+game.sites[0])
+		elif found.is_empty(): toast("Не хватает места в рюкзаке")
+		else: toast(describe(found).left(55))
+	near=-1
 	snapshot()
 
-func use_gel():
-	if screen != "raid": return
-	var r = game.raid
-	if r.hp < 100 and r.bag[1] > 0:
-		r.bag[1] -= 1
-		r.hp = mini(100,r.hp+20)
-		snapshot()
-
 func hit(from:Vector3,to:Vector3,body:CharacterBody3D):
-	var query := PhysicsRayQueryParameters3D.create(from,to,1,[body.get_rid()])
+	var query:=PhysicsRayQueryParameters3D.create(from,to,1,[body.get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(query).get("collider")
 
 func fire():
-	if screen != "raid" or editing: return
-	var r = game.raid
-	if r.cool > 0 or r.reload > 0: return
-	r.cool = 0.19
-	r.shots -= 1
-	if not r.shots: r.reload = 1.6
-	var target = hit(eye.global_position,eye.global_position-eye.global_basis.z*65,player)
-	if target and target.has_meta("index"):
-		var i = target.get_meta("index")
-		var enemy = r.enemies[i]
-		if enemy.hp <= 0: return
-		enemy.hp -= 30
-		update_actor(i)
-		toast("Попадание   −30" if enemy.hp > 0 else "Угроза устранена")
-		if enemy.hp <= 0 and i == 2:
-			r.bag[3] += 1
-			toast("Получена пломба Старосты")
-			snapshot()
+	if screen!="raid" or editing: return
+	var r=game.raid
+	if r.cool>0 or r.reload>0: return
+	if game.data.condition<=0:
+		toast("Оружие требует ремонта")
+		return
+	if r.shots==0:
+		if r.reserve==0: toast("Нет патронов")
+		else: command("reload")
+		return
+	var index=game.weapon
+	r.cool=Campaign.INTERVAL[index]*(1.3 if game.data.condition<30 else 1.0)*(1-.1*game.skill(6))
+	r.shots-=1
+	if not r.shots: command("reload")
+	game.data.condition=maxf(0,game.data.condition-(.34 if game.data.worn.M=="M06" else .4))
+	sound.pitch_scale=[1.0,1.32,.8][index/3]
+	sound.play()
+	for guard in r.enemies:
+		if guard.hp>0 and guard.pos.distance_to(player.position)<17 and not guard.seen:
+			guard.target=player.position+Vector3(randf_range(-4,4),0,randf_range(-4,4))
+			guard.memory=12.0
+	var from=eye.global_position
+	var ray=PhysicsRayQueryParameters3D.create(from,from-eye.global_basis.z*110,1,[player.get_rid()])
+	var result=get_world_3d().direct_space_state.intersect_ray(ray)
+	eye.rotation.x=minf(1.45,eye.rotation.x+(.005 if aiming else .012))
+	if result.is_empty() or not result.collider.has_meta("index"): return
+	var i=result.collider.get_meta("index")
+	var enemy=r.enemies[i]
+	if enemy.hp<=0: return
+	var h=result.position.y-enemy.pos.y
+	enemy.hp-=Campaign.DAMAGE[index]*(1.25 if h>.55 else (.65 if h<-.35 else 1.0))
+	overlay.marker=.18
+	update_actor(i)
+	if enemy.hp<=0:
+		r.kills+=1
+		game.practice(6,10)
+		r.xp+=450 if enemy.boss else 120
+		r.reserve+=6
+		if enemy.boss:
+			game.add(r.bag,game.boss[2])
+			toast(item_name(game.boss[2]))
+		else: toast("Дозорный устранён   +6 патронов")
+		snapshot()
 
 func advance_ai(dt:float):
-	var r = game.raid
+	var r=game.raid
+	var active:=[]
 	for i in actors.size():
-		var a = actors[i]
-		var enemy = r.enemies[i]
-		if enemy.hp <= 0: continue
-		var distance = a.position.distance_to(player.position)
-		var seen:bool = distance <= 14 and hit(a.position+Vector3.UP*0.4,player.position,a) == player
-		a.get_node("Tag").visible = seen
-		var stride := sin(r.elapsed*9.0)*.39 if seen and distance>3 else 0.0
-		a.get_node("LeftLeg").rotation.x = stride
-		a.get_node("RightLeg").rotation.x = -stride
-		if not seen: continue
-		a.look_at(Vector3(player.position.x,a.position.y,player.position.z))
-		if distance > 3:
-			a.velocity = -a.basis.z*1.9
+		var e=r.enemies[i]
+		if e.hp>0 and e.pos.distance_to(player.position)<26: active.append(i)
+	active.sort_custom(func(i,j): return r.enemies[i].pos.distance_squared_to(player.position)<r.enemies[j].pos.distance_squared_to(player.position))
+	for i in actors.size():
+		var a=actors[i]
+		var enemy=r.enemies[i]
+		if enemy.hp<=0: continue
+		var budget=[4,6,8,8][options.quality]
+		if not i in active or active.find(i)>=budget:
+			a.get_node("Tag").hide()
+			continue
+		var distance=a.position.distance_to(player.position)
+		enemy.sense-=dt
+		if enemy.sense<=0:
+			enemy.sense=.2 if distance<15 else .5
+			var fwd=-a.basis.z
+			var visible_angle=fwd.dot(a.position.direction_to(player.position))>-.15 or distance<4 or enemy.memory>0
+			enemy.seen=distance<=(19 if enemy.boss else (10 if crouch else 14)) and visible_angle and hit(a.position+Vector3.UP*.4,player.position,a)==player
+		if enemy.seen:
+			enemy.attention+=dt
+			enemy.target=player.position
+			enemy.memory=12.0
+		else:
+			enemy.attention=0.0
+			enemy.memory=maxf(0,enemy.memory-dt)
+		var contact:bool=enemy.attention>=[.9,.6,.45][enemy.tier]
+		a.get_node("Tag").visible=contact
+		if not enemy.memory: continue
+		var target=Vector3(enemy.target.x,a.position.y,enemy.target.z)
+		if a.position.distance_to(target)<.1: continue
+		a.look_at(target)
+		enemy.yaw=a.rotation.y
+		var retreat:bool=enemy.hp<enemy.max*.25 and not enemy.boss
+		var walk:bool=retreat or a.position.distance_to(target)>(3.0 if contact else 1.0)
+		var stride=sin(r.elapsed*9.0)*.39 if walk else 0.0
+		a.get_node("LeftLeg").rotation.x=stride
+		a.get_node("RightLeg").rotation.x=-stride
+		if walk:
+			a.velocity=-a.basis.z*(2.5 if enemy.boss else 1.9)*(-1 if retreat else 1)
 			a.move_and_slide()
-			enemy.pos = a.position
-		enemy.cool -= dt
-		if enemy.cool <= 0:
-			enemy.cool = 2.2
-			r.hp -= 20 if i == 2 else 10
-			flash = 0.4
+			enemy.pos=a.position
+		enemy.cool-=dt
+		if contact and enemy.cool<=0 and hit(a.position+Vector3.UP*.4,player.position,a)==player:
+			enemy.cool=2.2
+			var armor=game.data.worn.A
+			var protection=Campaign.ARMOR[int(armor.substr(1))-1]*game.data.armor*.01 if armor else 0.0
+			var loss=(32 if enemy.boss else 10+2*enemy.tier)*(1-protection)
+			r.hp-=loss
+			if armor: game.data.armor=maxf(0,game.data.armor-4)
+			if loss>=30:
+				r.injury+=1
+				toast("Травма   •   Нужна перевязка")
+			overlay.damage=.35
+
+func physiology(dt:float):
+	var r=game.raid
+	var kg=game.mass()
+	if r.stamina>=20: fatigue_stop=false
+	var running=sprint and not fatigue_stop and not crouch and kg<45 and player.velocity.length()>1
+	r.rest-=dt
+	if running:
+		r.stamina=maxf(0,r.stamina-dt*14*(1-.1*game.skill(0)))
+		r.rest=1.2
+		if r.stamina==0:
+			fatigue_stop=true
+			sprint=false
+			game.practice(0,5)
+	elif r.rest<=0:
+		var gain=11*(.9 if r.food<20 else 1.0)*(.8 if r.water<20 else 1.0)*(.85 if r.fatigue>65 else 1.0)*(.9 if r.warmth<30 else 1.0)
+		r.stamina=minf(100,r.stamina+dt*gain)
+	r.food=maxf(0,r.food-.9*dt/60)
+	r.water=maxf(0,r.water-1.3*dt/60*(2 if running else 1))
+	r.fatigue=minf(100,r.fatigue+dt*(2.0 if running else .8)/60)
+	r.warmth+=dt*(35+r.heat+game.data.rooms[14]*2-r.warmth)/90
+	r.splint=maxf(0,r.splint-dt)
+	r.lamp=maxf(0,r.lamp-dt)
+	lamp.visible=r.lamp>0
+	pace=2.4 if crouch or aiming else (7.5 if running else 5.0)
+	pace*=clampf(1-(kg-20-game.skill(1)*2)*.012,.5,1.0)
+	if r.injury and r.splint<=0: pace*=.7
+	eye.position.y=move_toward(eye.position.y,.045 if crouch else .65,dt*4)
+	look_scale=.55 if aiming else 1.0
+	eye.fov=move_toward(eye.fov,(34 if game.data.worn.O else 47) if aiming else 75,dt*(210 if game.data.worn.O else 192))
+	if options.gyro==2 or (options.gyro==1 and aiming):
+		var gyro=Input.get_gyroscope()
+		look(Vector2(-gyro.y,-gyro.x)*dt*250)
 
 func _physics_process(dt):
-	if screen != "raid": return
-	if editing:
-		hud.text = "Перетащите круг слева"
+	if screen=="hall":
+		super(dt)
+		hall_tick()
 		return
+	if screen!="raid" or editing: return
+	var r=game.raid
+	physiology(dt)
 	super(dt)
-	var r = game.raid
-	r.elapsed += dt
-	timer -= dt
-	flash -= dt
-	r.cool = maxf(r.cool-dt,0)
-	var reload_phase := sin(maxf(r.reload,0)*PI/1.6)
-	gun.rotation.x = r.cool*.39-reload_phase*.32
-	gun.rotation.z = -.48*reload_phase
-	gun.position.y = -.315 + sin(r.elapsed*10)*minf(player.velocity.length(),5)*.0015
-	if r.reload > 0:
-		r.reload -= dt
-		if r.reload <= 0: r.shots = 12
+	r.elapsed+=dt
+	timer-=dt
+	overlay.damage=maxf(0,overlay.damage-dt)
+	overlay.marker=maxf(0,overlay.marker-dt)
+	r.cool=maxf(r.cool-dt,0)
+	if held: fire()
+	if screen!="raid": return
+	if r.reload>0:
+		r.reload-=dt
+		if r.reload<=0:
+			var count=mini(game.magazine-r.shots,r.reserve)
+			r.shots+=count
+			r.reserve-=count
+	var phase=sin(maxf(r.reload,0)*PI/1.6)
+	var recoil=clampf(r.cool-Campaign.INTERVAL[game.weapon]+.15,0,.15)
+	var sway=sin(r.elapsed*10)*minf(player.velocity.length(),5)*.0015
+	var target=Vector3(0,-.116,-.18) if aiming else Vector3(.195,-.315+sway,-.195)
+	if aiming and (game.weapon>=6 or game.data.worn.O): target.y=-.17
+	gun.position=gun.position.lerp(target,minf(dt*14,1))
+	gun.rotation.y=move_toward(gun.rotation.y,0 if aiming else .155,dt*1.4)
+	gun.rotation.x=recoil*.39-phase*.32
+	gun.rotation.z=-.48*phase
 	advance_ai(dt)
-	if r.hp <= 0:
+	if r.hp<=0:
 		finish(false)
 		return
-	near = -1
-	var gate := -1
-	var hint:String = objective()
-	if game.data.accepted and not game.data.report:
-		var q = game.data.quest
-		var targets = [[0],[1,2],[2],[],[0,2]][q]
-		for target in targets:
-			if not r.visited[target]:
-				hint = direction(Campaign.POINTS[target],Campaign.SITES[target])
-				break
-		if game.ready_for_report(1):
-			var dest := 1 if q==4 or player.position.z < -13 else 0
-			hint = direction(Campaign.EXITS[dest],Campaign.GATES[dest])
-	var foot := Vector3(player.position.x,0,player.position.z)
+	near=-1
+	var gate:=-1
+	var hint=""
+	var foot=Vector3(player.position.x,0,player.position.z)
 	for i in 3:
-		if not r.taken[i] and foot.distance_to(Campaign.POINTS[i]) < 3.2: near = i
-		var delta = foot-Campaign.EXITS[i]
-		if absf(delta.x)<=2 and absf(delta.z)<=2:
-			if i==2 and not r.visited[2]: hint = "Калитка закрыта  •  Проверьте правление"
-			else: gate = i
-	if gate != r.exit:
-		r.exit = gate
-		r.seconds = 0.0
-	if gate >= 0:
-		r.seconds += dt
-		hint = "Эвакуация   %.1f с   •   Оставайтесь в зоне" % (5.0-r.seconds)
-		if r.seconds >= 5:
+		if boxes[i].visible and foot.distance_to(game.point(i))<3.2:
+			near=i
+			hint="Обыскать   /   "+game.sites[i]
+	if player.position.distance_to(junction())<3.1:
+		near=3
+		hint="Развилка   /   Выбрать переход"
+	for i in r.drops.size():
+		if player.position.distance_to(r.drops[i][0])<2:
+			near=4+i
+			hint="Поднять   /   "+item_name(r.drops[i][1])
+			break
+	if near<0:
+		for i in r.caches.size():
+			var cache=r.caches[i]
+			if not cache.taken and foot.distance_to(cache.pos)<1.9 and not hit(eye.global_position,cache.pos+Vector3.UP*.3,player):
+				near=1000+i
+				hint=Campaign.SOURCES[cache.kind]
+				break
+	for i in gate_count():
+		var offset=foot-Campaign.EXITS[i]
+		if absf(offset.x)<=2 and absf(offset.z)<=2:
+			if i==2 and not r.visited[2]: hint="Закрыто   /   Проверьте "+game.sites[2]
+			elif i==3 and game.data.cash<8000: hint="Не хватает денег   /   8 000 ₽"
+			else: gate=i
+	if gate!=r.exit:
+		r.exit=gate
+		r.seconds=0.0
+	if gate>=0:
+		r.seconds+=dt
+		hint="Эвакуация%s   •   %.1f с"%[ " за 8 000 ₽" if gate==3 else "",5-r.seconds]
+		if r.seconds>=5:
 			finish(true)
 			return
-	action.visible = near >= 0
-	if near >= 0: action.text = Campaign.SITES[near]
-	shoot.text = "Перезарядка" if r.reload>0 else "Огонь   %d" % r.shots
-	heal.text = "Гель   ×%d" % r.bag[1]
-	heal.disabled = r.bag[1]==0 or r.hp>=100
-	hud.text = "Деревня   /   HP %d    •    %d FPS" % [r.hp,Engine.get_frames_per_second()]
-	hud.modulate = Color.SALMON if flash>0 or r.hp<35 else Color.WHITE
-	prompt.text = hint+"\n"+(note if timer>0 else "Юг  %d м      •      Дальний выход  %d м" % [foot.distance_to(Campaign.EXITS[0]),foot.distance_to(Campaign.EXITS[1])])
-	autosave += dt
-	if autosave >= 10:
-		autosave = 0
+	prompt.text=hint+("\n"+note if timer>0 else "")
+	overlay.queue_redraw()
+	autosave+=dt
+	if autosave>=10:
+		autosave=0
 		snapshot()
 
 func direction(pos:Vector3,title:String) -> String:
@@ -597,3 +1156,77 @@ func direction(pos:Vector3,title:String) -> String:
 	if absf(angle)>2.6: bearing = "позади"
 	elif absf(angle)>0.25: bearing = "справа" if angle>0 else "слева"
 	return "%s   •   %s   •   %d м" % [title,bearing,roundi(Vector2(local.x,local.z).length())]
+
+func hall():
+	if not game.raid.is_empty(): return
+	if loaded!="HOME" or district.get_meta("tiers",[])!=game.data.rooms:
+		remove_child(district)
+		district.queue_free()
+		district=preload("res://district.gd").new()
+		add_child(district)
+		loaded="HOME"
+		district.set_meta("tiers",game.data.rooms.duplicate())
+		for a in actors: a.queue_free()
+		actors.clear()
+		if gun: gun.queue_free()
+		gun=null
+		var hall_builder=preload("res://scenery.gd").new(district)
+		hall_builder.shelter(game.data.rooms)
+		for i in 8:
+			var x=(i-3.5)*3.65
+			var npc=Node3D.new()
+			district.add_child(npc)
+			npc.position=Vector3(x,1,-9)
+			npc.rotation.y=PI
+			Equipment.new(npc).guard(false)
+			sign_at(Vector3(x,2.65,-8.87),C.TRADERS[i],GOLD)
+		for i in 16:
+			var side=1 if i%2 else -1
+			sign_at(Vector3(side*(9 if i%4<2 else 15),2.65,-3+floori(i/4.0)*3.45),C.ROOMS[i][0],MINT)
+		for x in [-10,0,10]:
+			var light=OmniLight3D.new()
+			district.add_child(light)
+			light.position=Vector3(x,3.4,-3)
+			light.light_color=Color("ffcc83")
+			light.omni_range=14
+			light.light_energy=1.6+game.data.rooms[2]*.4
+		player.position=Vector3(4,1.1,8)
+		player.rotation.y=0
+		eye.rotation.x=0
+		eye.position.y=.65
+		eye.fov=75
+		look_scale=1
+		pace=4
+		lamp.visible=false
+		player.get_child(0).shape.height=2
+		player.get_child(0).position.y=0
+	resume()
+	screen="hall"
+	station=-1
+
+func hall_tick():
+	station=-1
+	var text="Торговцы впереди    /    Склад слева    /    Мастерская справа"
+	for i in 8:
+		if player.position.distance_to(Vector3((i-3.5)*3.65,1,-7.75))<=2:
+			text=C.TRADERS[i]
+			station=i
+	for i in 16:
+		var side=1 if i%2 else -1
+		if player.position.distance_to(Vector3(side*(9 if i%4<2 else 15),1,-3+floori(i/4.0)*3.45))<2.2:
+			text=C.ROOMS[i][0]
+			station=8+i
+	prompt.text=text
+	near=station
+	overlay.queue_redraw()
+
+func counter():
+	if station<0: return
+	if station==8: store()
+	elif station==16: workshop()
+	elif station>=8: building((station-8)/4)
+	else:
+		page("counter",C.TRADERS[station])
+		column.add_child(button("Торговать",contact.bind(station,true)))
+		if not game.data.accepted or game.data.trader==station: column.add_child(button("Поручение",contact.bind(station,false)))
+		column.add_child(button("В зал",hall))

@@ -11,29 +11,27 @@ var edit := Button.new()
 var pads := Control.new()
 var stick := Vector2.ZERO
 
-func glass(pos:Vector3):
-	var pane := MeshInstance3D.new()
-	pane.mesh = BoxMesh.new()
-	pane.mesh.size = Vector3(1.8,1.2,.025)
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(.43,.64,.72,.28)
-	mat.roughness = .18
-	pane.material_override = mat
-	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(pane)
-	pane.position = pos
-	collider(pos,pane.mesh.size)
+var district:Node3D
+var sensitivity:=1.0
+var aiming:=false
+var sprint:=false
+var crouch:=false
+var pace:=5.0
+var look_scale:=1.0
 
-func collider(pos:Vector3,size:Vector3):
-	var body := StaticBody3D.new()
-	add_child(body)
-	body.position = pos
-	var col := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = size
-	col.shape = shape
-	body.add_child(col)
+func load_district(zone:String):
+	if district:
+		remove_child(district)
+		district.queue_free()
+	district=preload("res://district.gd").new()
+	add_child(district)
+	var builder=preload("res://scenery.gd").new(district)
+	if zone=="VIL": builder.build()
+	else: builder.region(zone)
+	var env=get_viewport().world_3d.environment
+	env.fog_density=.014 if zone in ["FOR","DAM"] else .006
+	env.fog_light_color=Color("929fa8") if zone in ["DAM","PAS"] else Color("b3ad9f")
+	sun.rotation_degrees=Vector3(-26,-52,0) if zone!="MIL" else Vector3(-19,33,0)
 
 var sun := DirectionalLight3D.new()
 
@@ -41,11 +39,8 @@ func _ready():
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
-	var atmosphere := ProceduralSkyMaterial.new()
-	atmosphere.sky_top_color = Color("336394")
-	atmosphere.sky_horizon_color = Color("eee7d7")
-	atmosphere.ground_horizon_color = Color("d3c6aa")
-	atmosphere.sky_curve = .37
+	var atmosphere:=PanoramaSkyMaterial.new()
+	atmosphere.panorama=load("res://art/horizon.jpg")
 	env.sky.sky_material = atmosphere
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("c3d2e0")
@@ -63,7 +58,7 @@ func _ready():
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 32
 	sun.shadow_normal_bias = 1.2
-	preload("res://scenery.gd").new(self).build()
+	load_district("VIL")
 	add_child(player)
 	player.position = Vector3(0,1.1,10)
 	var col := CollisionShape3D.new()
@@ -141,8 +136,8 @@ func _input(e):
 			right = -1
 	elif e is InputEventScreenDrag:
 		if e.index == right:
-			player.rotate_y(-e.relative.x*0.004)
-			eye.rotation.x = clampf(eye.rotation.x-e.relative.y*0.004,-1.45,1.45)
+			player.rotate_y(-e.relative.x*.00349*sensitivity*look_scale)
+			eye.rotation.x = clampf(eye.rotation.x-e.relative.y*.00297*sensitivity*look_scale,-1.45,1.45)
 			return
 	else:
 		return
@@ -159,7 +154,7 @@ func _physics_process(dt):
 	var keys := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	keys += Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	var motion := (stick+keys).limit_length()
-	var v := player.basis * Vector3(motion.x,0,motion.y)*5
+	var v := player.basis * Vector3(motion.x,0,motion.y)*pace
 	player.velocity = Vector3(v.x,player.velocity.y-20*dt,v.z)
 	player.move_and_slide()
 	hud.text = "Перетащи круг слева" if editing else "Деревня   |   %d FPS" % Engine.get_frames_per_second()

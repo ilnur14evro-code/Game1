@@ -15,13 +15,12 @@ func run():
 	scene.select(1)
 	scene.doctor()
 	scene.quest()
-	scene.pack_gel()
+	scene.equip("U05",0)
 	scene.begin()
 	for i in 40: await physics_frame
 	var g = scene.game
-	print("HUD ",scene.pause_button.get_global_rect(),scene.cross.get_global_rect(),scene.edit.get_global_rect(),scene.action.get_global_rect())
-	assert(scene.cross.get_global_rect().has_point(scene.get_viewport().get_visible_rect().size*0.5))
-	assert(scene.pause_button.position.x > 1000)
+	assert(scene.overlay.pick(scene.overlay.location("pause"))=="pause")
+	assert(scene.overlay.pick(scene.overlay.location("fire"))=="fire")
 	var touch := InputEventScreenTouch.new()
 	touch.pressed = true
 	touch.position = scene.center()+Vector2.UP*85
@@ -40,18 +39,18 @@ func run():
 	await physics_frame
 	await physics_frame
 	scene.search()
-	assert(g.raid.bag == [1,2,0,0])
+	assert(g.raid.bag.U04>=1 and g.raid.bag.U05>=2)
 	scene.pause_game()
 	var shadow_state = scene.sun.shadow_enabled
-	scene.toggle_shadows()
+	scene.set_option("shadows",not scene.options.shadows)
 	assert(scene.sun.shadow_enabled != shadow_state)
-	scene.toggle_shadows()
+	scene.set_option("shadows",not scene.options.shadows)
 	var t = g.raid.elapsed
 	await physics_frame
 	assert(g.raid.elapsed == t)
 	scene.profiles()
 	scene.select(1)
-	assert(scene.screen=="pause" and g.raid.taken[0] and g.raid.bag[1]==2)
+	assert(scene.screen=="pause" and g.raid.visited[0] and g.raid.bag.U05>=2)
 	scene.resume()
 	scene.player.position = Vector3(0,1.1,22)
 	for i in 90: await physics_frame
@@ -60,39 +59,36 @@ func run():
 	assert(g.raid.seconds == 0)
 	scene.player.position.z = 22
 	for i in 306: await physics_frame
-	assert(scene.screen=="home" and g.data.report and g.data.stock==[2,3,0,0])
+	assert(scene.screen=="home" and g.data.report and g.data.stock.U04>=2 and g.data.stock.U05>=3)
 	scene.quest()
-	assert(g.data.cash==222000 and g.data.xp==900)
+	assert(g.data.cash==222000 and g.data.xp==1520)
 	scene.quest()
 	assert(g.data.cash==222000)
-	scene.trade(1,true)
-	scene.trade(2,false)
-	assert(g.data.stock[1]==4 and g.data.cash==218000)
-	scene.pack_gel()
+	var count=g.data.stock.U05
+	assert(g.trade("U04",true,1))
+	assert(not g.trade("W09",true,2))
+	assert(g.data.cash==220000)
+	scene.equip("U05",0)
 	scene.begin()
 	scene.player.look_at(scene.actors[0].position)
 	scene.eye.look_at(scene.actors[0].global_position)
 	await physics_frame
 	scene.fire()
-	assert(g.raid.enemies[0].hp==30)
+	assert(g.raid.enemies[0].hp==43 and g.raid.shots==15)
 	g.raid.hp=0
 	g.raid.exit=0
 	g.raid.seconds=5
 	await physics_frame
 	await physics_frame
-	assert(g.data.losses==1 and g.data.stock[1]==3 and g.data.wins==1)
+	assert(g.data.losses==1 and g.data.stock.U05==count-1 and g.data.wins==1)
 	assert(not g.finish(true))
-	for q in range(1,5):
-		if not g.data.accepted: g.quest_action()
-		if q!=3:
-			g.start()
-			for i in 3: g.search(i)
-			g.raid.exit=1
-			g.raid.seconds=5
-			g.finish(true)
-		g.quest_action()
-		assert(g.data.quest == q+1)
-	assert(g.data.xp==8000)
+	g.data.cash=0
+	assert(g.start())
+	assert(g.travel("FOR"))
+	g.search(0)
+	assert(g.travel("VIL"))
+	assert(g.travel("FOR") and g.raid.visited[0])
+	g.finish(false)
 	g.data.cash = 0
 	assert(g.start())
 	assert(g.save())
@@ -101,6 +97,51 @@ func run():
 	f.store_string("incomplete")
 	f.close()
 	assert(g.load_slot(1) and g.data.revision==last-1)
-	assert(g.load_slot(2) and g.data.quest==0)
+	assert(g.load_slot(2) and g.data.progress[1]==0)
+	for zone in C.C.MAPS:
+		g.data.map=zone
+		scene.begin()
+		for j in 3: await physics_frame
+		assert(scene.loaded==zone and scene.boxes.size()==3)
+		for j in 3:
+			scene.player.position=g.point(j)+Vector3.UP*1.1
+			await physics_frame
+			await physics_frame
+			assert(scene.near==j)
+		scene.finish(false)
+	print("PASS: 10 scenes, 30 sites")
+	catalog()
 	print("PASS: village cycle")
 	quit()
+
+func catalog():
+	var g=C.new()
+	g.data.xp=800000
+	g.data.cash=5000000
+	for t in 8:
+		g.data.trader=t
+		for i in 20:
+			assert(g.quest_action())
+			assert(g.start())
+			var q=g.mission
+			for j in 3: g.search(j)
+			if i%5==3: g.merge(g.data.stock,q[6])
+			g.raid.exit=1
+			g.raid.seconds=5
+			assert(g.finish(true))
+			assert(g.quest_action())
+			assert(g.data.progress[t]==i+1)
+		assert(not g.quest_action())
+	for i in 16:
+		for j in 3: assert(g.improve(i))
+		assert(not g.improve(i))
+	g.data.stock.clear()
+	for i in 6:
+		g.merge(g.data.stock,C.C.CRAFT[i][2])
+		assert(g.craft(i))
+	for w in range(1,10):
+		var id="W%02d"%w
+		g.add(g.data.stock,id)
+		assert(g.equip(id))
+		assert(g.weapon==w-1)
+	print("PASS: 160 quests, 48 upgrades, 6 recipes, 9 weapons")

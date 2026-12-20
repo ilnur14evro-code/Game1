@@ -1,6 +1,6 @@
 config_version=5
 [application]
-config/name="Game1 Осень"
+config/name="Game1 Район"
 config/icon="res://village.svg"
 run/main_scene="res://main.tscn"
 [display]
@@ -9,6 +9,9 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+[input_devices]
+sensors/enable_gyroscope=true
+
 [rendering]
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"

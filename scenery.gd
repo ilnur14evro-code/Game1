@@ -31,6 +31,7 @@ func material(key:String):
 		m.vertex_color_use_as_albedo = true
 		m.vertex_color_is_srgb = true
 		m.roughness = 0.93
+		if key=="plain": m.cull_mode=BaseMaterial3D.CULL_DISABLED
 		if key != "plain":
 			m.albedo_texture = load("res://art/"+key+".png")
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -134,6 +135,22 @@ func house(side:int,i:int):
 	for s in [-1,1]:
 		beam(street+Vector3(0,1.9,s*1.12),street+Vector3(-side*1.15,2.43,s*1.12),.09,frame)
 	piece(p+Vector3.UP*.018,Vector3(6,.035,8),"89755c","boards")
+	# A solid ceiling hides the attic. The flue runs down into a stove.
+	piece(p+Vector3.UP*2.99,Vector3(6,.12,8),"988b72","boards")
+	solid(p+Vector3(side*1.7,1.51,1.45),Vector3(.58,3,.65),"8b5645","brick")
+	solid(p+Vector3(side*1.7,.57,1.45),Vector3(1.2,1.14,1.05),"ac8267","brick")
+	piece(p+Vector3(side*1.08,.54,1.45),Vector3(.08,.58,.67),"302f2b")
+	for j in [-1,0,1]:
+		piece(p+Vector3(0,2.86,j*2.45),Vector3(6,.22,.18),"544539","boards")
+	var table := p+Vector3(side*1.73,0,-1.7)
+	world.collider(table+Vector3.UP*.43,Vector3(1.25,.86,1.75))
+	piece(table+Vector3.UP*.83,Vector3(1.25,.12,1.75),"846341","boards")
+	for a in [-1,1]:
+		for b in [-1,1]:
+			piece(table+Vector3(a*.52,.42,b*.74),Vector3(.09,.84,.09),"50433a")
+	for j in 3:
+		piece(table+Vector3(0,.95+j*.104,.4),Vector3(.43,.1,.38),"b29c71","boards",Vector3(0,j*.2,0))
+	piece(p+Vector3(0,.048,0),Vector3(2.4,.015,3.8),"734636","plaster")
 	# Low fences leave a gap between neighbouring yards.
 	for s in [-1,1]:
 		var f := p+Vector3(-side*1.8,0,s*5.25)
@@ -145,10 +162,23 @@ func house(side:int,i:int):
 
 func pine(p:Vector3,h:float):
 	piece(p+Vector3.UP*h*.35,Vector3(.36,h*.7,.36),"514237","plain",Vector3.ZERO,"pole")
-	for i in 6:
-		var d := h*(.43-i*.056)*rng.randf_range(.83,1.1)
-		var lean := Vector3(rng.randf_range(-.1,.1),i,rng.randf_range(-.13,.13))
-		piece(p+Vector3.UP*h*(.28+i*.115),Vector3(d,h*.36,d),["152d29","21362c","233e35","29443b","395448","476153"][i],"plain",lean,"cone")
+	# Irregular branch whorls with drooping tips, lit individually.
+	var key := "plain"+str(section)
+	var st:SurfaceTool=chunks[key]
+	for layer in 12:
+		var y:=h*(.21+layer*.065)
+		var radius:=h*(.195-.014*layer)
+		var phase:=rng.randf_range(0,TAU)
+		for j in 10:
+			var angle:=phase+TAU*j/10
+			var axis:=Vector3(cos(angle),0,sin(angle))
+			var tip:=p+axis*radius*rng.randf_range(.65,1.28)+Vector3.UP*(y-h*.065)
+			var mid:=p+axis*radius*.38+Vector3.UP*y
+			var spread:=axis.cross(Vector3.UP)*radius*.32
+			st.set_color(Color(["20352e","354939","283d32","3c5143"][j%4]))
+			st.set_normal((axis*.6+Vector3.UP).normalized())
+			for v in [p+Vector3.UP*(y+h*.1),mid+spread,tip,p+Vector3.UP*(y+h*.1),tip,mid-spread]:
+				st.add_vertex(v)
 
 func orchard(p:Vector3):
 	solid(p+Vector3.UP*1.1,Vector3(.24,2.2,.24),"594739")
@@ -201,4 +231,169 @@ func build():
 				var a := start+Vector3(0,-sin(j*PI/8)*.62,j*2)
 				var b := start+Vector3(0,-sin((j+1)*PI/8)*.62,(j+1)*2)
 				beam(a,b,.025,"312f2d")
+	flush()
+
+func building(p:Vector3,floors:int,skin:String,color:String):
+	var h:=floors*3.1
+	if floors>1: solid(p+Vector3.UP*(h+3)*.5,Vector3(8,h-3,9),color,skin)
+	piece(p+Vector3.UP*2.99,Vector3(8,.1,9),"5e574c","boards")
+	piece(p+Vector3.UP*.021,Vector3(8,.04,9),"6f6455","boards")
+	for sign_x in [-1,1]:
+		solid(p+Vector3(0,1.5,sign_x*4.4),Vector3(8,3,.2),color,skin)
+		for s in [-1,1]:
+			solid(p+Vector3(sign_x*3.89,1.5,s*2.8),Vector3(.22,3,3.4),color,skin)
+		solid(p+Vector3(sign_x*3.89,2.7,0),Vector3(.22,.6,2.2),color,skin)
+		for y in [.3,1.15,2.0]:
+			piece(p+Vector3(0,y,sign_x*3.94),Vector3(4,.09,.65),"6d5542","boards")
+		for x in [-1.94,1.94]: piece(p+Vector3(x,1.05,sign_x*3.94),Vector3(.08,2.1,.64),"32373a")
+		world.collider(p+Vector3(0,1,sign_x*3.95),Vector3(4,2,.6))
+	piece(p+Vector3.UP*h,Vector3(8.5,.26,9.5),"4b5355","zinc")
+	for side in [-1,1]:
+		for floor_index in floors:
+			for j in [-1,0,1]:
+				if floor_index==0 and j==0:
+					piece(p+Vector3(side*4.55,2.6,0),Vector3(1.45,.12,2.8),"666359","zinc")
+					continue
+				var w:=p+Vector3(side*4.02,1.7+floor_index*3.1,j*2.7)
+				piece(w,Vector3(.13,1.6,1.7),["354348","526164","32393a","4d504b"][posmod(j+floor_index,4)])
+				piece(w+Vector3.UP*.24,Vector3(.18,.06,1.69),"878878")
+				piece(w+Vector3.DOWN*.81,Vector3(.37,.1,1.88),"978977")
+				piece(w+Vector3.UP*.75,Vector3(.24,.14,1.92),"a79d88")
+				piece(w,Vector3(.17,1.52,.07),"9d9180")
+		piece(p+Vector3(0,.27,side*4.51),Vector3(8,.54,.12),"514e47","plaster")
+
+func gantry(z:float,width:float,h:float,col:String):
+	for side in [-1,1]:
+		solid(Vector3(side*width,h*.5,z),Vector3(.52,h,.52),col,"zinc")
+		beam(Vector3(side*width,h-2,z),Vector3(side*(width-2),h,z),.23,col)
+	piece(Vector3(0,h,z),Vector3(width*2+.6,.62,.65),col,"zinc")
+
+func region(code:String):
+	rng.seed=code.hash()
+	var rural:=code in ["FOR","PAS","QUA"]
+	solid(Vector3(0,-.5,0),Vector3(150,1,160),"877c5e" if rural else "8e8980","soil" if rural else "plaster")
+	if code!="RAI": solid(Vector3.ZERO,Vector3(7,.04,150),"998669" if rural else "686c6c","road")
+	for side in [-1,1]:
+		solid(Vector3(side*46,1,0),Vector3(.6,2,130),"615a4d","brick")
+		solid(Vector3(0,1,side*63),Vector3(92,2,.6),"666052","brick")
+		section=11+side
+		for i in 38:
+			var x:=rng.randf_range(14 if code=="FOR" else 29,53)
+			var p:=Vector3(side*x,0,rng.randf_range(-63,63))
+			pine(p,rng.randf_range(6,16))
+			world.collider(p+Vector3.UP*2,Vector3(.4,4,.4))
+		for i in 14:
+			pine(Vector3(rng.randf_range(-27,27),0,side*rng.randf_range(52,68)),rng.randf_range(8,16))
+		section=side+3
+		for i in range(-4,3):
+			var z:=float(i*13)
+			var p:=Vector3(side*(16+posmod(i,3)),0,z)
+			match code:
+				"FOR":
+					if i%2==0: building(p,1,"boards","846749")
+					for j in 5:
+						var t:=Vector3(side*(7+j*.5),.3+.46*(j%2),z+6)
+						piece(t,Vector3(.53,5,.53),"674932","boards",Vector3(0,0,PI/2),"pole")
+					solid(Vector3(side*8,.51,z+6),Vector3(6,1,1),"67543e","boards")
+				"PAS","QUA":
+					for j in 4:
+						var rock:=p+Vector3(side*j*5,0,0)
+						var h:=rng.randf_range(5,15)+j*3
+						if code=="PAS":
+							piece(rock,Vector3(10,h*2,18),"596167","plaster",Vector3(.12,.22,.3),"ball")
+							world.collider(rock,Vector3(9,h,13))
+						else:
+							solid(rock,Vector3(7,5+j*5,13),"b4a891","plaster")
+				"SUB":
+					building(p,1,"plaster","aea087")
+					for j in [-1,1]:
+						piece(p+Vector3(-side*4.13,1.27,j*2),Vector3(.2,2.54,3.6),"53625d","zinc")
+				"EST","MIL":
+					building(p,2 if code=="EST" else 3,"zinc","486477" if code=="EST" else "824e39")
+					piece(p+Vector3(0,7,0),Vector3(1.8,20,1.8),"775342","brick",Vector3.ZERO,"pole")
+					piece(p+Vector3(-side*5,4,0),Vector3(.8,13,.8),"805840","zinc",Vector3(PI/2,0,0),"pole")
+				"CTY":
+					if i!=-1: building(p,3+posmod(i,3),"brick","9f7158")
+					else:
+						for j in [-1,1]: orchard(p+Vector3(0,0,j*4))
+				"RAI":
+					building(p,1,"zinc","73756d")
+					if i%2==0:
+						solid(Vector3(side*7,2,z),Vector3(.32,4,.32),"464d4b")
+						piece(Vector3(side*7,4,z),Vector3(7,.18,25),"636e76","zinc")
+				"DAM":
+					if side<0:
+						solid(Vector3(-10,.53,z),Vector3(.6,1.06,13),"666c6d","plaster")
+						piece(Vector3(-23,.06,z),Vector3(25,.05,13),"436778","soil")
+					else:
+						solid(p+Vector3.UP*4,Vector3(7,8,13),"898980","plaster")
+						piece(p+Vector3(-4,4,0),Vector3(2,9,2),"587074","zinc",Vector3.ZERO,"pole")
+	section=6
+	for i in 12:
+		var s:=1 if i%2 else -1
+		var point:=Vector3(s*(5.6+posmod(i*7,4)),0,15-i*5.7)
+		if code in ["FOR","PAS"]:
+			if i%2==0: pine(point,8.5)
+			else: orchard(point)
+		elif code=="CTY":
+			var post:=point+Vector3.UP*2.25
+			solid(post,Vector3(.12,4.5,.12),"3e4749")
+			beam(post+Vector3.UP*2.25,post+Vector3(-s,2.38,0),.12,"3e4749")
+			piece(post+Vector3(-s,2.31,0),Vector3(.75,.18,.4),"b5aba0")
+		elif code in ["EST","MIL","SUB","QUA"]:
+			var height:=1.0+i%3*.35
+			solid(point+Vector3.UP*height*.5,Vector3(2,height,1.4),"665746","boards")
+			for dx in [-.76,.76]:
+				piece(point+Vector3(dx,height*.5,0),Vector3(.11,height+.03,1.45),"333939")
+	for j in 290:
+		var grass:=Vector3((1 if j%2 else -1)*rng.randf_range(3.55,10),0,rng.randf_range(-55,35))
+		if code=="RAI": grass.x*=1.32
+		for i in 3:
+			piece(grass+Vector3(i*.07,.11,0),Vector3(.028,rng.randf_range(.24,.51),.019),"897845","plain",Vector3(.12,j,i*.6-.6))
+	match code:
+		"PAS":
+			for z in [-22,-17,-12]:
+				gantry(z,5,4,"666c6c")
+				piece(Vector3(0,4.35,z),Vector3(11,.4,5),"737272","plaster")
+		"QUA":
+			gantry(-18,8,9,"a57332")
+			beam(Vector3(-9,1,-29),Vector3(9,8,-20),.82,"76654a")
+		"EST","MIL":
+			for z in [-42,-28,-14,0,14]: gantry(z,10,7,"814534" if code=="MIL" else "516472")
+		"RAI":
+			for x in [-2,2]:
+				for s in [-1,1]: piece(Vector3(x+s*.74,.1,0),Vector3(.12,.16,120),"424347")
+				for j in range(-60,60): piece(Vector3(x,.035,j),Vector3(2.35,.07,.29),"53483a","boards")
+		"CTY":
+			for x in [-6,6]:
+				solid(Vector3(x,1,-20),Vector3(2,2,2),"99948b","plaster")
+				piece(Vector3(x,3,-20),Vector3(1.2,3,1.2),"576164","plain",Vector3.ZERO,"pole")
+		"DAM": gantry(-13,9,6,"888c8a")
+		"SUB": gantry(-6,10,3.8,"567265")
+		"FOR": gantry(4,5,4,"6e553d")
+	flush()
+
+func shelter(rooms:Array):
+	solid(Vector3(0,-.12,0),Vector3(34,.24,22),"746659","boards")
+	solid(Vector3(0,4.2,0),Vector3(34,.26,22),"716254","plaster")
+	for side in [-1,1]:
+		solid(Vector3(side*17,2,0),Vector3(.32,4,22),"906350","brick")
+		solid(Vector3(0,2,side*11),Vector3(34,4,.32),"977965","brick")
+	for i in range(-4,5):
+		piece(Vector3(i*4,3.8,0),Vector3(.28,.5,22),"463e36","zinc")
+		for z in [-6,0,6]:
+			piece(Vector3(i*4,3.52,z),Vector3(.45,.1,2.4),"ecbd78")
+	solid(Vector3(0,1.5,0),Vector3(4,3,7),"45514e","zinc")
+	for i in 8:
+		var x:float=(i-3.5)*3.65
+		solid(Vector3(x,.48,-7.75),Vector3(3.2,.96,.8),"805738","boards")
+		piece(Vector3(x,.99,-7.75),Vector3(3.43,.12,1),"b48d62","boards")
+		piece(Vector3(x,2.65,-9),Vector3(3.32,.68,.14),"2b3935")
+		piece(Vector3(x,1.17,-7.69),Vector3(.76,.25,.5),"544539","boards")
+	for i in 16:
+		var side:=1 if i%2 else -1
+		var pos:=Vector3(side*(9 if i%4<2 else 15),0,-3+floori(i/4.0)*3.45)
+		solid(pos+Vector3.UP*.46,Vector3(2,.92,1.6),"685541","boards")
+		for j in rooms[i]:
+			piece(pos+Vector3.UP*(1.15+j*.45),Vector3(1.6,.42,1.23),"637164","zinc")
 	flush()
