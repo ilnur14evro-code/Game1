@@ -35,11 +35,20 @@ func run():
 	scene._input(drag)
 	assert(scene.player.is_on_floor() and scene.player.position.z < 9 and scene.eye.rotation.x < 0 and scene.player.rotation.y < 0)
 	scene.reset_input()
-	scene.player.position = Vector3(-3,1.1,1)
+	scene.player.position = Vector3(-3,1.1,0)
+	scene.player.rotation.y = 0
+	scene.stick = Vector2.LEFT
+	for i in 60: await physics_frame
+	scene.reset_input()
+	assert(scene.player.position.x < -7.5 and scene.player.is_on_floor())
 	await physics_frame
 	await physics_frame
 	scene.search()
 	assert(g.raid.bag.U04>=1 and g.raid.bag.U05>=2)
+	scene.stick = Vector2.RIGHT
+	for i in 60: await physics_frame
+	scene.reset_input()
+	assert(scene.player.position.x > -4 and scene.player.is_on_floor())
 	scene.pause_game()
 	var shadow_state = scene.sun.shadow_enabled
 	scene.set_option("shadows",not scene.options.shadows)

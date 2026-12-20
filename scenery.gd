@@ -151,6 +151,7 @@ func house(side:int,i:int):
 	for j in 3:
 		piece(table+Vector3(0,.95+j*.104,.4),Vector3(.43,.1,.38),"b29c71","boards",Vector3(0,j*.2,0))
 	piece(p+Vector3(0,.048,0),Vector3(2.4,.015,3.8),"734636","plaster")
+	if clinic: clinic_room(p)
 	# Low fences leave a gap between neighbouring yards.
 	for s in [-1,1]:
 		var f := p+Vector3(-side*1.8,0,s*5.25)
@@ -437,3 +438,49 @@ func broken_perimeter(code:String):
 		var dim:=Vector3(14,7+2*sin(angle*4),10)
 		piece(p+Vector3.UP*.85,dim,"807d71","plaster",Vector3(.06,-angle,.13),"ball")
 		world.collider(p+Vector3.UP*1.6,Vector3(10,4.2,9))
+
+func clinic_room(origin:Vector3):
+	# A waist-high enamel band follows the inside walls, leaving the doorway open.
+	piece(origin+Vector3(-2.831,.64,0),Vector3(.028,1.22,7.6),"658579","plaster")
+	for side in [-1,1]:
+		piece(origin+Vector3(0,.41,side*3.834),Vector3(5.68,.78,.024),"658579","plaster")
+	var bed:=origin+Vector3(1.48,0,-2.36)
+	world.collider(bed+Vector3.UP*.43,Vector3(.91,.86,2.0))
+	for x in [-.39,.39]:
+		for z in [-.91,.91]:
+			piece(bed+Vector3(x,.41,z),Vector3(.045,.82,.045),"616a65","plain",Vector3.ZERO,"pole")
+		beam(bed+Vector3(x,.33,-.91),bed+Vector3(x,.33,.91),.045,"616a65")
+	piece(bed+Vector3.UP*.75,Vector3(.91,.14,2),"888477")
+	piece(bed+Vector3.UP*.85,Vector3(.89,.08,1.98),"7e9588")
+	piece(bed+Vector3(0,.93,-.7),Vector3(.65,.12,.43),"d4ccb9")
+	var cabinet:=origin+Vector3(-2.47,1.86,-1.7)
+	solid(cabinet,Vector3(.43,.88,1.28),"b3b8a8")
+	for side in [-1,1]:
+		piece(cabinet+Vector3(.229,0,side*.305),Vector3(.035,.68,.55),"536b68")
+		piece(cabinet+Vector3(.255,-.12,side*.1),Vector3(.05,.13,.025),"d0ccc2")
+	for j in 4:
+		var bottle:=origin+Vector3(-1.9,.99,-2.18+j*.14)
+		piece(bottle,Vector3(.09,.18,.09),"77523a","plain",Vector3.ZERO,"pole")
+		piece(bottle+Vector3.UP*.105,Vector3(.064,.046,.064),"c7c1ad","plain",Vector3.ZERO,"pole")
+	piece(origin+Vector3(0,2.77,-1),Vector3(.48,.12,1.03),"505952")
+	piece(origin+Vector3(0,2.696,-1),Vector3(.42,.035,.94),"e6dfc7")
+	var light:=OmniLight3D.new()
+	world.add_child(light)
+	light.position=origin+Vector3(0,2.54,-1)
+	light.light_color=Color("f7e6cb")
+	light.light_energy=1.1
+	light.omni_range=4
+	light.distance_fade_enabled=true
+	light.distance_fade_begin=12
+	light.distance_fade_length=6
+	piece(origin+Vector3(3.21,2.17,-2.45),Vector3(.1,.47,1.83),"334d4a")
+	var plaque:=Label3D.new()
+	world.add_child(plaque)
+	plaque.position=origin+Vector3(3.27,2.17,-2.45)
+	plaque.rotation.y=PI/2
+	plaque.text="МЕДПУНКТ"
+	plaque.font_size=52
+	plaque.pixel_size=.0046
+	plaque.outline_size=0
+	plaque.modulate=Color("f3ead4")
+	plaque.visibility_range_end=35
