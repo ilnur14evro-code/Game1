@@ -8,9 +8,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
       - name: Export
         run: |
           set -eux
+          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           sdkmanager "build-tools;35.0.0" "platforms;android-35"
           base=https://github.com/godotengine/godot/releases/download/4.4.1-stable
           curl -fLsS "$base/Godot_v4.4.1-stable_linux.x86_64.zip" -o /tmp/editor.zip
