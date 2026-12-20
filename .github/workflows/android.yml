@@ -8,12 +8,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - uses: android-actions/setup-android@v3
       - name: Export
         run: |
           set -eux
           export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          sdkmanager "build-tools;35.0.0" "platforms;android-35"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           base=https://github.com/godotengine/godot/releases/download/4.4.1-stable
           curl -fLsS "$base/Godot_v4.4.1-stable_linux.x86_64.zip" -o /tmp/editor.zip
           unzip -q /tmp/editor.zip -d /tmp
@@ -37,7 +36,7 @@ jobs:
           if grep -q 'SCRIPT ERROR' /tmp/test.log; then exit 1; fi
           godot --headless --export-debug Android Game1.apk
           test -s Game1.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify Game1.apk
+          "$signer" verify Game1.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Game1
