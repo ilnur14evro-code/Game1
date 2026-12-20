@@ -34,7 +34,9 @@ jobs:
           godot --headless --quit-after 4 > /tmp/test.log 2>&1
           cat /tmp/test.log
           if grep -q 'SCRIPT ERROR' /tmp/test.log; then exit 1; fi
-          godot --headless --export-debug Android Game1.apk
+          sed -i 's/package\/signed=true/package\/signed=false/' export_presets.cfg
+          godot --verbose --headless --export-debug Android unsigned.apk
+          "$signer" sign --ks /tmp/debug.keystore --ks-pass pass:android --out Game1.apk unsigned.apk
           test -s Game1.apk
           "$signer" verify Game1.apk
       - uses: actions/upload-artifact@v4
