@@ -19,12 +19,13 @@ var note := ""
 var flash := 0.0
 var autosave := 0.0
 var gun: Node3D
+var cover=preload("res://systems/combat/cover.gd").new()
 var weapon_view=preload("res://systems/camera/weapon_view.gd").new()
 
 
 const C=preload("res://catalog.gd")
 var overlay=preload("res://hud.gd").new()
-var options={"quality":1,"cap":60,"gyro":0,"shadows":true,"sensitivity":1.0,"scale":1.0,"alpha":.88,"layout":{},"sizes":{},"opacity":{},"touch":{},"secondary":true,"floating":false,"dead_zone":9.0,"auto_run":false,"run_threshold":.93,"run_lock":false,"profiles":{},"profile":2,"fps":false,"volume":.6}
+var options={"quality":1,"cap":60,"gyro":0,"shadows":true,"sensitivity":1.0,"aim_sensitivity":.55,"fov":75.0,"sway":1.0,"scale":1.0,"alpha":.88,"layout":{},"sizes":{},"opacity":{},"touch":{},"secondary":true,"floating":false,"dead_zone":9.0,"auto_run":false,"run_threshold":.93,"run_lock":false,"profiles":{},"profile":2,"fps":false,"volume":.6}
 var fingers:={}
 var held:=false
 var loaded:="VIL"
@@ -149,7 +150,7 @@ func page(id:String,title:String):
 	column.custom_minimum_size.x = 984
 	column.add_theme_constant_override("separation",10)
 	panel.add_child(column)
-	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.5.5",18,MINT)
+	line("ДОЛИНА   /   0.5.6" if id in ["profiles","settings"] else "",18,MINT)
 	line(title,32)
 
 func profiles():
@@ -518,6 +519,7 @@ func build_weapon():
 	eye.add_child(gun)
 	Equipment.new(gun).rifle(game.weapon,game.data.worn.O!="")
 	weapon_view.configure(self)
+	cover.configure(self)
 
 func spawn_actor(i:int):
 	var a := CharacterBody3D.new()
@@ -557,7 +559,7 @@ func restore():
 	aiming=false
 	fatigue_stop=false
 	eye.position.y=.65
-	eye.fov=75
+	eye.fov=options.fov
 	player.get_child(0).shape.height=2.0
 	player.get_child(0).position.y=0
 	var r = game.raid
@@ -666,10 +668,27 @@ func settings():
 	r.add_child(button("Плавающий джойстик" if options.floating else "Фиксированный джойстик",set_option.bind("floating",not options.floating)))
 	r.add_child(button("Мёртвая зона   %d"%options.dead_zone,set_option.bind("dead_zone",fmod(options.dead_zone+6,24))))
 	r.add_child(button("Бег   /   Настроить",runner.settings.bind(self)))
+	r.add_child(button("Камера",camera_settings))
 	column.add_child(button("Готово",close_settings,true))
+
+func camera_settings():
+	page("camera","Камера")
+	for spec in [["fov","Поле зрения",60.0,95.0,1.0],["aim_sensitivity","Чувствительность в прицеле",.2,1.0,.01],["sway","Покачивание оружия",0.0,1.0,.01]]:
+		var r=row()
+		line(spec[1],20,MINT,r)
+		var slider=HSlider.new()
+		slider.min_value=spec[2]
+		slider.max_value=spec[3]
+		slider.step=spec[4]
+		slider.value=options[spec[0]]
+		slider.custom_minimum_size=Vector2(490,55)
+		slider.value_changed.connect(adjust.bind(spec[0]))
+		r.add_child(slider)
+	column.add_child(button("К настройкам",settings,true))
 
 func adjust(value:float,key:String):
 	options[key]=value
+	if key=="fov": eye.fov=value
 	apply_settings()
 	save_settings()
 
@@ -986,6 +1005,9 @@ func fire():
 		if r.reserve==0: toast("Нет патронов")
 		else: command("reload")
 		return
+	if cover.obstructed(self):
+		if note!="Оружие упирается в укрытие" or timer<=0: toast("Оружие упирается в укрытие")
+		return
 	var index=game.weapon
 	r.cool=Campaign.INTERVAL[index]*(1.3 if game.data.condition<30 else 1.0)*(1-.1*game.skill(6))
 	r.shots-=1
@@ -1000,12 +1022,9 @@ func fire():
 	var from=eye.global_position
 	var family:int = index / 3
 	var reach:float=[155.0,95.0,205.0][family]
-	var ray=PhysicsRayQueryParameters3D.create(from,from+weapon_view.direction(eye)*reach,1,[player.get_rid()])
-	var result=get_world_3d().direct_space_state.intersect_ray(ray)
 	var muzzle:Vector3=gun.to_global(weapon_view.muzzle)
-	var fx=preload("res://shot_fx.gd").new()
-	district.add_child(fx)
-	fx.play(muzzle,result,not result.is_empty() and result.collider.has_meta("index"),options.quality>0)
+	var result=cover.trace(self,muzzle,reach)
+	district.effects.play(muzzle,result,options.quality>0,options.volume)
 	eye.rotation.x=minf(1.45,eye.rotation.x+(.005 if aiming else .012))
 	if result.is_empty() or not result.collider.has_meta("index"): return
 	var i=result.collider.get_meta("index")
@@ -1162,6 +1181,7 @@ func _physics_process(dt):
 			r.reserve-=count
 	var phase=sin(maxf(r.reload,0)*PI/1.6)
 	var recoil=clampf(r.cool-Campaign.INTERVAL[game.weapon]+.15,0,.15)
+	cover.update(self,dt)
 	weapon_view.update(self,dt,phase,recoil)
 	advance_ai(dt)
 	if r.hp<=0:
@@ -1257,7 +1277,7 @@ func hall():
 		player.rotation.y=0
 		eye.rotation.x=0
 		eye.position.y=.65
-		eye.fov=75
+		eye.fov=options.fov
 		look_scale=1
 		pace=4
 		lamp.visible=false

@@ -1522,5 +1522,65 @@
     "triangles": 4672,
     "scene": "main.tscn",
     "sha256": "8485557e86f9881f89a7d74818d1ffb38bee087ac8cb50d5091b432efca5fbb5"
+  },
+  {
+    "path": "assets/audio/impact_stone.wav",
+    "name": "impact_stone",
+    "author": "Game1",
+    "url": "res://tools/impact_audio.py",
+    "license": "Game1",
+    "changes": "Синтез, моно, 16 бит",
+    "resolution": "22050 Гц",
+    "triangles": 0,
+    "scene": "main.tscn",
+    "sha256": "bf9bc5e6055850c8bd02b3f4eba8b228bc71e9f455c366596c090f3456144a7d"
+  },
+  {
+    "path": "assets/audio/impact_boards.wav",
+    "name": "impact_boards",
+    "author": "Game1",
+    "url": "res://tools/impact_audio.py",
+    "license": "Game1",
+    "changes": "Синтез, моно, 16 бит",
+    "resolution": "22050 Гц",
+    "triangles": 0,
+    "scene": "main.tscn",
+    "sha256": "de0538b4e6f965c863f69f262b4e390f7aacaddc6f0ec7503a455e61c8c6595c"
+  },
+  {
+    "path": "assets/audio/impact_glass.wav",
+    "name": "impact_glass",
+    "author": "Game1",
+    "url": "res://tools/impact_audio.py",
+    "license": "Game1",
+    "changes": "Синтез, моно, 16 бит",
+    "resolution": "22050 Гц",
+    "triangles": 0,
+    "scene": "main.tscn",
+    "sha256": "2a18b21855daaa35f8f3bb2031fbbcf57a1a760a3e9ad8af9d583e53fc59c381"
+  },
+  {
+    "path": "assets/audio/impact_zinc.wav",
+    "name": "impact_zinc",
+    "author": "Game1",
+    "url": "res://tools/impact_audio.py",
+    "license": "Game1",
+    "changes": "Синтез, моно, 16 бит",
+    "resolution": "22050 Гц",
+    "triangles": 0,
+    "scene": "main.tscn",
+    "sha256": "79c3f45a142645721ad2e2a42ca45cb38feb6e84b6ca248746fbd9df55f095b0"
+  },
+  {
+    "path": "assets/audio/impact_soil.wav",
+    "name": "impact_soil",
+    "author": "Game1",
+    "url": "res://tools/impact_audio.py",
+    "license": "Game1",
+    "changes": "Синтез, моно, 16 бит",
+    "resolution": "22050 Гц",
+    "triangles": 0,
+    "scene": "main.tscn",
+    "sha256": "890acb1f3fd922c19023c32302bfc0066f87cd43aca1150620fe9c02cc8dff16"
   }
 ]

@@ -83,6 +83,19 @@ func run():
 	scene.transfer("D01",true,2)
 	await snap("papers")
 	scene.resume()
+	scene.player.position=Vector3(-5.1,1.04,2.4)
+	scene.player.rotation.y=PI/2
+	scene.eye.rotation.x=0
+	for i in 12: await physics_frame
+	scene.fire()
+	await snap("cover")
+	scene.player.position.x=-3.0
+	for i in 16: await physics_frame
+	scene.fire()
+	for i in 4: await physics_frame
+	await snap("impact")
+	for i in 25: await physics_frame
+	await snap("mark")
 	scene.player.position=Vector3(0,1.04,9)
 	scene.player.rotation.y=0
 	scene.actors[0].position=Vector3(0,1.05,6.6)

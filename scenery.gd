@@ -79,7 +79,7 @@ func flush():
 
 func solid(p:Vector3,s:Vector3,c:String,skin:="plain"):
 	piece(p,s,c,skin)
-	world.collider(p,s)
+	world.collider(p,s,skin)
 
 func beam(a:Vector3,b:Vector3,width:float,color:String):
 	var d := b-a
@@ -143,7 +143,7 @@ func house(side:int,i:int):
 	for j in [-1,0,1]:
 		piece(p+Vector3(0,2.86,j*2.45),Vector3(6,.22,.18),"544539","boards")
 	var table := p+Vector3(side*1.73,0,-1.7)
-	world.collider(table+Vector3.UP*.43,Vector3(1.25,.86,1.75))
+	world.collider(table+Vector3.UP*.43,Vector3(1.25,.86,1.75),"boards")
 	piece(table+Vector3.UP*.83,Vector3(1.25,.12,1.75),"846341","boards")
 	for a in [-1,1]:
 		for b in [-1,1]:
@@ -155,7 +155,7 @@ func house(side:int,i:int):
 	# Low fences leave a gap between neighbouring yards.
 	for s in [-1,1]:
 		var f := p+Vector3(-side*1.8,0,s*5.25)
-		world.collider(f+Vector3.UP*.46,Vector3(4,.92,.16))
+		world.collider(f+Vector3.UP*.46,Vector3(4,.92,.16),"boards")
 		for j in 17:
 			var height := rng.randf_range(.8,1.12)
 			piece(f+Vector3(j*.235-1.88,height*.5,0),Vector3(.18,height,.08),"796b54","boards",Vector3(0,0,rng.randf_range(-.04,.04)))
@@ -200,7 +200,7 @@ func build():
 			var p := Vector3(side*rng.randf_range(16,54),0,rng.randf_range(-82,82))
 			p.y=ground_height(p.x,p.z,"VIL")
 			pine(p,rng.randf_range(6,14))
-			world.collider(p+Vector3.UP*2,Vector3(.4,4,.4))
+			world.collider(p+Vector3.UP*2,Vector3(.4,4,.4),"boards")
 		for i in 12:
 			pine(Vector3(rng.randf_range(-24,24),0,side*rng.randf_range(62,90)),rng.randf_range(8,15))
 		section = 6+side
@@ -280,7 +280,7 @@ func region(code:String):
 			var p:=Vector3(side*x,0,rng.randf_range(-63,63))
 			p.y=ground_height(p.x,p.z,code)
 			pine(p,rng.randf_range(6,16))
-			world.collider(p+Vector3.UP*2,Vector3(.4,4,.4))
+			world.collider(p+Vector3.UP*2,Vector3(.4,4,.4),"boards")
 		for i in 7:
 			pine(Vector3(rng.randf_range(-27,27),0,side*rng.randf_range(52,68)),rng.randf_range(8,16))
 		section=side+3
@@ -428,6 +428,7 @@ func terrain(code:String):
 	terrain_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(terrain_mesh)
 	terrain_mesh.create_trimesh_collision()
+	terrain_mesh.get_child(0).set_meta("skin","soil" if rural else "plain")
 
 func broken_perimeter(code:String):
 	var base_radius:=64.0 if code=="VIL" else 57.0

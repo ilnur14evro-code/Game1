@@ -1,9 +1,15 @@
 extends Node3D
 
-func collider(pos:Vector3,size:Vector3):
+var effects=preload("res://shot_fx.gd").new()
+
+func _ready():
+	add_child(effects)
+
+func collider(pos:Vector3,size:Vector3,skin:="plain"):
 	var body := StaticBody3D.new()
 	add_child(body)
 	body.position=pos
+	body.set_meta("skin",skin)
 	var shape := CollisionShape3D.new()
 	shape.shape=BoxShape3D.new()
 	shape.shape.size=size
@@ -21,4 +27,4 @@ func glass(pos:Vector3):
 	pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(pane)
 	pane.position=pos
-	collider(pos,pane.mesh.size)
+	collider(pos,pane.mesh.size,"glass")
