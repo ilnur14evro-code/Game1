@@ -1,53 +1,83 @@
 name: Android
-on: [push, workflow_dispatch]
-permissions:
-  contents: write
-jobs:
-  apk:
-    runs-on: ubuntu-latest
+on:
+  push:
+    branches: [work]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'DEVELOPMENT_STATE.md'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Опубликовать подписанный APK в GitHub Releases'
+        type: boolean
+        default: false
 
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: '4.4.1'
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/work'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Export
-        run: |
-          set -eux
-          export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          base=https://github.com/godotengine/godot/releases/download/4.4.1-stable
-          curl -fLsS "$base/Godot_v4.4.1-stable_linux.x86_64.zip" -o /tmp/editor.zip
-          unzip -q /tmp/editor.zip -d /tmp
-          sudo install /tmp/Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
-          curl -fLsS "$base/Godot_v4.4.1-stable_export_templates.tpz" -o /tmp/templates.zip
-          dest=~/.local/share/godot/export_templates/4.4.1.stable
-          mkdir -p "$dest" ~/.config/godot
-          unzip -qj /tmp/templates.zip 'templates/android*' -d "$dest"
-          keytool -genkeypair -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug" -keyalg RSA -validity 10000
-          echo '[gd_resource type="EditorSettings" format=3]' > ~/.config/godot/editor_settings-4.4.tres
-          echo '[resource]' >> ~/.config/godot/editor_settings-4.4.tres
-          echo 'export/android/debug_keystore = "/tmp/debug.keystore"' >> ~/.config/godot/editor_settings-4.4.tres
-          echo "export/android/android_sdk_path = \"$ANDROID_HOME\"" >> ~/.config/godot/editor_settings-4.4.tres
-          printf 'keystore/debug="/tmp/debug.keystore"\nkeystore/debug_user="androiddebugkey"\nkeystore/debug_password="android"\n' >> export_presets.cfg
-          JDK=$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")
-          test -x "$JDK/bin/java"
-          printf 'export/android/java_sdk_path = "%s"\n' "$JDK" >> ~/.config/godot/editor_settings-4.4.tres
-          godot --headless --import
-          GODOT=godot bash tests/run.sh
-          godot --headless --quit-after 4 > /tmp/test.log 2>&1
-          cat /tmp/test.log
-          if grep -q 'SCRIPT ERROR' /tmp/test.log; then exit 1; fi
-          sed -i 's/package\/signed=true/package\/signed=false/' export_presets.cfg
-          godot --verbose --headless --export-debug Android unsigned.apk
-          "$signer" sign --ks /tmp/debug.keystore --ks-pass pass:android --out Game1.apk unsigned.apk
-          test -s Game1.apk
-          "$signer" verify Game1.apk
-      - uses: actions/upload-artifact@v4
         with:
-          name: Game1
-          path: Game1.apk
-      - uses: softprops/action-gh-release@v2
+          persist-credentials: false
+      - uses: actions/cache@v4
         with:
-          tag_name: preview-${{ github.run_number }}
-          files: Game1.apk
-          target_commitish: ${{ github.sha }}
-          prerelease: true
-          make_latest: false
+          path: ~/.cache/game1/godot
+          key: godot-editor-${{ runner.os }}-${{ runner.arch }}-${{ env.GODOT_VERSION }}-stable
+      - run: bash tools/android_release.sh check
+
+  release:
+    if: github.ref == 'refs/heads/work' && github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: android-release-org.ilnur.game1.valley.preview056
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check signing configuration
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_CERT_SHA256: ${{ secrets.ANDROID_CERT_SHA256 }}
+        run: bash tools/android_release.sh credentials
+      - name: Check release number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/android_release.sh version
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/game1/godot
+          key: godot-editor-${{ runner.os }}-${{ runner.arch }}-${{ env.GODOT_VERSION }}-stable
+      - uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable
+          key: godot-android-templates-${{ runner.os }}-${{ env.GODOT_VERSION }}-stable
+      - name: Export unsigned APK
+        run: bash tools/android_release.sh export
+      - name: Sign and verify APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_CERT_SHA256: ${{ secrets.ANDROID_CERT_SHA256 }}
+        run: bash tools/android_release.sh sign
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/android_release.sh publish
