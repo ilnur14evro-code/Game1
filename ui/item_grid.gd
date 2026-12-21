@@ -31,9 +31,8 @@ func attach(parent,stock,height):
 	custom_minimum_size=Vector2(CELL*grid.width,CELL*grid.rows)
 	for id in stock: icons[id]=scene.ItemArt.texture(id)
 
-func split_stack():
+func split_stack(amount:int):
 	if pointer!=-1 or not is_inside_tree(): return
-	var amount=int(grid.profile.stacks.get(selected,0)/2)
 	var next=grid.split(selected,amount)
 	if not next:
 		info.text="Освободите место для стопки"

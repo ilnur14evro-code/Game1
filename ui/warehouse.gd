@@ -1,4 +1,5 @@
 extends "res://ui/item_grid.gd"
+var quantity=preload("res://ui/quantity.gd").new()
 var split_button:Button
 var rotate:Button
 var take:Button
@@ -25,7 +26,9 @@ func build(host):
 	info=Label.new()
 	info.add_theme_font_size_override("font_size",19)
 	side.add_child(info)
-	scene.line("Перетащите на такую же вещь для слияния",15,scene.MINT,side)
+	side.add_child(quantity)
+	quantity.build(scene)
+	quantity.changed.connect(func(amount): split_button.text="Отделить ×%d"%amount)
 	var actions=HBoxContainer.new()
 	side.add_child(actions)
 	take=scene.button("Взять",func(): scene.equip(Grid.item(selected),0,selected),true)
@@ -35,7 +38,7 @@ func build(host):
 	sell=scene.button("Продать",func(): scene.deal(Grid.item(selected),false,0,selected))
 	var trade=HBoxContainer.new()
 	side.add_child(trade)
-	split_button=scene.button("Разделить",split_stack)
+	split_button=scene.button("Разделить",func(): split_stack(quantity.amount))
 	trade.add_child(split_button)
 	trade.add_child(sell)
 	attach(row,game.data.stock,416)
@@ -50,6 +53,7 @@ func select(key):
 	selected=key
 	var id=Grid.item(key)
 	var count=scene.game.data.stacks.get(key,0)
+	quantity.reset(count-1)
 	split_button.disabled=count<2
 	take.disabled=not id or not id[0] in ["U","A","B","W","M"]
 	rotate.disabled=not id or grid.slots[key].size.x==grid.slots[key].size.y

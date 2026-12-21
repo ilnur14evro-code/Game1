@@ -82,6 +82,6 @@ func _draw():
 			draw_rect(rect.grow(4),AMBER,false,3)
 		var tint=Color(AMBER if active else WHITE,opacity)
 		draw_texture_rect(icons[k],Rect2(p-Vector2.ONE*rad*.56,Vector2.ONE*rad*1.12),false,tint)
-		if k=="heal": label(p+Vector2(rad*.7,rad*.66),str(r.bag.get("U05",0)),16)
+		if k=="heal": label(p+Vector2(rad*.7,rad*.66),str(r.bag.get("U05",0)+r.pockets.med.get("U05",0)),16)
 	if damage>0:
 		draw_rect(Rect2(Vector2.ZERO,size),Color(1,.12,.04,damage),false,24)

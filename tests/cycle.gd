@@ -87,7 +87,30 @@ func run():
 	await process_frame
 	await drag(pack.safe.global_position+Vector2(24,24),pack.bag.global_position+Vector2(24,24),false)
 	assert(g.raid.safe.is_empty() and g.raid.bag.U05==total)
-	print("PASS: pack split, protection and return")
+	pack=scene.column.get_child(3).get_child(0)
+	pack.bag.select("U05")
+	pack.quantity.more.pressed.emit()
+	assert(pack.quantity.amount==2)
+	scene.transfer("U05",true,0,"U05",total+1)
+	assert(g.raid.safe.is_empty())
+	pack.transfer_button.pressed.emit()
+	assert(g.raid.safe.U05==2 and g.raid.bag.get("U05",0)==total-2)
+	scene.transfer("U05",false,0,"U05",2)
+	assert(g.raid.safe.is_empty() and g.raid.bag.U05==total)
+	scene.inventory(1)
+	pack=scene.column.get_child(3).get_child(0)
+	pack.bag.select("U05")
+	pack.quantity.more.pressed.emit()
+	pack.transfer_button.pressed.emit()
+	assert(g.raid.pockets.med.U05==2)
+	g.raid.hp=80
+	scene.command("heal")
+	assert(g.raid.hp==100 and g.raid.pockets.med.U05==1)
+	scene.transfer("U05",false,1)
+	assert(g.raid.pockets.med.is_empty() and g.raid.bag.U05==total-1)
+	# Restore the consumed test fixture before the existing extraction checks.
+	g.add(g.raid.bag,"U05")
+	print("PASS: pack split, exact quantity, protection, field medicine and return")
 	scene.resume()
 	scene.stick = Vector2.RIGHT
 	for i in 60: await physics_frame

@@ -1,5 +1,6 @@
 extends RefCounted
 const C = preload("res://catalog.gd")
+const Pockets=preload("res://systems/pockets.gd")
 const Grid=preload("res://systems/grid.gd")
 const DAMAGE = [27,32,37,24,26,31,38,40,42]
 const INTERVAL = [.55,.48,.45,.43,.42,.4,.75,.78,.72]
@@ -76,14 +77,16 @@ func load_slot(number:int) -> bool:
 		var state = str_to_var(payload)
 		if state is Dictionary and state.get("format") == 2 and state.get("slot") == slot and state.get("revision",0) > data.revision:
 			data = state
-			if not raid.is_empty(): sync_zone()
+			if not raid.is_empty():
+				Pockets.prepare(raid)
+				sync_zone()
 	return not exists or data.revision > 0
 
 func save() -> bool:
 	Grid.reconcile(data,data.stock)
-	for source in ["bag","safe"]:
+	for source in ["bag"]+Pockets.KEYS:
 		if raid.has(source+"_layout"):
-			Grid.reconcile(raid[source+"_layout"],raid[source])
+			Grid.reconcile(raid[source+"_layout"],Pockets.contents(raid,source))
 	var revision:int = data.revision + 1
 	var state := data.duplicate(false)
 	state.revision = revision
@@ -130,11 +133,16 @@ func capacity() -> int:
 func storage() -> int:
 	return [160,200,260,340][data.rooms[0]]+data.rooms[9]*12
 
+func pack_cells() -> int:
+	var total=cells(raid.bag)
+	for pocket in raid.pockets.values(): total+=cells(pocket)
+	return total
+
 func mass() -> float:
 	var kg:=0.0
 	for id in data.worn.values():
 		if id: kg+=C.ITEMS[id][2]
-	for inv in [raid.bag,raid.safe]:
+	for inv in [raid.bag,raid.safe]+raid.pockets.values():
 		for id in inv: kg+=C.ITEMS[id][2]*inv[id]
 	return kg-(.15 if data.worn.M=="M05" else 0.0)
 
@@ -236,6 +244,7 @@ func start() -> bool:
 		"reserve":36,"reload":0.0,"cool":0.0,"stamina":100.0,"rest":0.0,"food":100.0,"water":100.0,
 		"fatigue":0.0,"warmth":80.0+[0,5,8,10][data.rooms[14]],"injury":0,"splint":0.0,"lamp":0.0,"heat":0,"xp":0,"kills":0,"proof":false}
 	data.packed.clear()
+	Pockets.prepare(raid)
 	enter(data.map)
 	return true
 
@@ -281,7 +290,7 @@ func search(i:int) -> Dictionary:
 			add(raid.loot[i],mission[3].split("IT-")[1].left(3))
 	var source:Dictionary=raid.loot[i]
 	for id in source.keys():
-		while source.has(id) and cells(raid.bag)+C.ITEMS[id][3]<=capacity() and mass()+C.ITEMS[id][2]<=60:
+		while source.has(id) and pack_cells()+C.ITEMS[id][3]<=capacity() and mass()+C.ITEMS[id][2]<=60:
 			add(raid.bag,id)
 			add(found,id)
 			add(source,id,-1)
@@ -293,7 +302,7 @@ func ready_for_report(gate:int) -> bool:
 	if raid.proof and step in [0,1]: return true
 	if step==2:
 		var id:String=mission[3].split("IT-")[1].left(3)
-		return raid.bag.has(id) or raid.safe.has(id)
+		return raid.bag.has(id) or raid.safe.has(id) or raid.pockets.papers.has(id)
 	if zone!=mission[2]: return false
 	match step:
 		0: return raid.visited[0]
@@ -312,8 +321,9 @@ func finish(success:bool) -> bool:
 		data.wins+=1
 		data.report=data.report or ready_for_report(raid.exit)
 		merge(data.stock,raid.bag)
+		for pocket in raid.pockets.values(): merge(data.stock,pocket)
 		for key in raid.maps: data.visited[key]=true
-		practice(1,cells(raid.bag))
+		practice(1,pack_cells())
 		practice(2,raid.bag.size())
 		practice(7,raid.bag.size())
 		data.summary="Выход  •  Добыча на складе  •  +%d XP"%(raid.xp+400)
@@ -406,7 +416,7 @@ func loot_cache(i:int) -> String:
 	if cache.taken: return ""
 	if cache.kind==5 and not raid.visited[2]: return "Нужна отметка: "+sites[2]
 	var item=cache.item
-	if item and (cells(raid.bag)+C.ITEMS[item][3]>capacity() or mass()+C.ITEMS[item][2]>60): return "Рюкзак заполнен"
+	if item and (pack_cells()+C.ITEMS[item][3]>capacity() or mass()+C.ITEMS[item][2]>60): return "Рюкзак заполнен"
 	cache.taken=true
 	raid.xp+=35
 	if item:

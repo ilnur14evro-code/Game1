@@ -158,7 +158,7 @@ func page(id:String,title:String):
 	column.custom_minimum_size.x = 984
 	column.add_theme_constant_override("separation",10)
 	panel.add_child(column)
-	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.5.1",18,MINT)
+	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.5.2",18,MINT)
 	line(title,32)
 
 func profiles():
@@ -749,24 +749,14 @@ func end_layout(save:bool):
 	reset_input()
 	resume()
 
-func inventory(_n:=0):
+func inventory(n:=0):
 	var r=game.raid
-	page("inventory","Рюкзак  %d / %d    •    %.1f кг    •    Защита  %d / 4"%[game.cells(r.bag),game.capacity(),game.mass(),game.cells(r.safe)])
+	page("inventory","Рюкзак  %d / %d    •    %.1f кг    •    Защита  %d / 4"%[game.pack_cells(),game.capacity(),game.mass(),game.cells(r.safe)])
 	line("Сытость %d    Вода %d    Тепло %d    Усталость %d    Травмы %d"%[r.food,r.water,r.warmth,r.fatigue,r.injury],19,MINT)
-	preload("res://ui/pack.gd").new().build(self)
+	preload("res://ui/pack.gd").new().build(self,n)
 
-func transfer(id:String,protect:bool,n:int,key:=""):
-	if protect and not id[0] in ["U","C","D"]: return
-	var r=game.raid
-	var src=r.bag if protect else r.safe
-	var dst=r.safe if protect else r.bag
-	var layout=r.get("bag_layout" if protect else "safe_layout",{})
-	if key and (Campaign.Grid.item(key)!=id or not layout.get("stacks",{}).has(key)): return
-	if src.has(id) and game.cells(dst)+C.ITEMS[id][3]<=(4 if protect else game.capacity()):
-		game.add(src,id,-1)
-		Campaign.Grid.consume(layout,key)
-		game.add(dst,id)
-		if snapshot(): inventory(n)
+func transfer(id:String,inward:bool,n:int,key:="",amount:=1):
+	if Campaign.Pockets.move(game,n,inward,id,key,amount) and snapshot(): inventory(n)
 
 func drop_item(id:String,n:int,key:=""):
 	if key and not valid_bag_key(id,key): return
@@ -779,10 +769,12 @@ func drop_item(id:String,n:int,key:=""):
 func valid_bag_key(id,key):
 	return Campaign.Grid.item(key)==id and game.raid.get("bag_layout",{}).get("stacks",{}).has(key)
 
-func use_item(id:String,n:=-1,key:=""):
-	if key and not valid_bag_key(id,key): return
+func use_item(id:String,n:=-1,key:="",medical:=false):
 	var r=game.raid
-	if not r.bag.has(id): return
+	var source=r.pockets.med if medical else r.bag
+	var layout=r.get("med_layout" if medical else "bag_layout",{})
+	if key and (Campaign.Grid.item(key)!=id or not layout.get("stacks",{}).has(key)): return
+	if not source.has(id): return
 	match id:
 		"U01","U02","U03": r.reserve+=[12,24,48][int(id.substr(1))-1]
 		"U04":
@@ -802,12 +794,14 @@ func use_item(id:String,n:=-1,key:=""):
 		"U11": r.lamp=1080.0
 		"U12": r.heat=maxi(5,r.heat)
 		_: return
-	game.add(r.bag,id,-1)
-	if key: Campaign.Grid.consume(r.bag_layout,key)
+	game.add(source,id,-1)
+	Campaign.Grid.consume(layout,key)
 	if snapshot() and n>=0: inventory(n)
 
 func contents() -> String:
-	return describe(game.raid.bag).left(80)
+	var lost=game.raid.bag.duplicate()
+	for pocket in game.raid.pockets.values(): game.merge(lost,pocket)
+	return describe(lost).left(80)
 
 func abandon():
 	page("abandon","Прервать вылазку?")
@@ -911,7 +905,7 @@ func command(k:String):
 		"fire","secondary":
 			held="fire" in fingers.values() or "secondary" in fingers.values()
 			fire()
-		"heal": use_item("U05")
+		"heal": use_item("U05",-1,"",r.pockets.med.has("U05"))
 		"aim":
 			aiming=not aiming
 			sprint=false
@@ -951,7 +945,7 @@ func search():
 		if r.caches[index].taken: cache_batch.hide_cache(index)
 	elif near>=4:
 		var drop=r.drops[near-4]
-		if game.cells(r.bag)+C.ITEMS[drop[1]][3]>game.capacity():
+		if game.pack_cells()+C.ITEMS[drop[1]][3]>game.capacity():
 			toast("Рюкзак заполнен")
 			return
 		game.add(r.bag,drop[1])

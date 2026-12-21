@@ -32,9 +32,9 @@ static func reconcile(data:Dictionary,stock:Dictionary):
 		for key in data.grid.keys():
 			if not stacks.has(key): data.grid.erase(key)
 
-static func consume(data:Dictionary,key:String):
+static func consume(data:Dictionary,key:String,amount:=1):
 	if key.is_empty(): return
-	data.stacks[key]-=1
+	data.stacks[key]-=amount
 	if data.stacks[key]==0:
 		data.stacks.erase(key)
 		data.grid.erase(key)
