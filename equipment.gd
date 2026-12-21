@@ -13,6 +13,60 @@ func arm(a:Vector3,b:Vector3,r:float,c:String):
 	oval(a,Vector3.ONE*r,c)
 	oval(b,Vector3.ONE*r,c)
 
+const POST=Vector3(0,.0865,-.79)
+const DOT=Vector3(0,.15,-.31)
+
+static func has_optic(index:int,attachment:bool) -> bool:
+	return attachment or index>=6
+
+static func muzzle(index:int) -> Vector3:
+	return Vector3(0,0,-1.07 if index>=6 else (-.965 if index%3==0 else -.9225))
+
+# Lathe the annular housing from radius/depth pairs. The centre stays open.
+func housing():
+	var profile=[Vector2(.039,-.244),Vector2(.042,-.251),Vector2(.042,-.359),
+		Vector2(.039,-.376),Vector2(.048,-.376),Vector2(.05,-.372),
+		Vector2(.05,-.35),Vector2(.046,-.346),Vector2(.046,-.272),
+		Vector2(.052,-.267),Vector2(.052,-.248),Vector2(.048,-.244)]
+	var surface:=SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_material(material("plain"))
+	for j in profile.size():
+		var a:Vector2=profile[j]
+		var b:Vector2=profile[(j+1)%profile.size()]
+		var normal:Vector2=Vector2(b.y-a.y,a.x-b.x).normalized()
+		surface.set_color(Color("16191b" if j<3 else ("44494a" if j in [3,5,10] else "262a2b")))
+		for i in 40:
+			for corner in [0,1,2,2,1,3]:
+				var p:Vector2=a if corner<2 else b
+				var angle:float=TAU*(i+corner%2)/40
+				var radial:=Vector3(cos(angle),sin(angle),0)
+				surface.set_normal(radial*normal.x+Vector3.BACK*normal.y)
+				surface.add_vertex(radial*p.x+Vector3(0,DOT.y,p.y))
+	var body:=MeshInstance3D.new()
+	body.mesh=surface.commit()
+	world.add_child(body)
+	var mark:=MeshInstance3D.new()
+	mark.name="LensDot"
+	var disc:=CylinderMesh.new()
+	disc.height=.0004
+	disc.top_radius=.00125
+	disc.bottom_radius=disc.top_radius
+	disc.radial_segments=16
+	var tint:=StandardMaterial3D.new()
+	tint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	tint.albedo_color=Color("ff4924")
+	disc.material=tint
+	mark.mesh=disc
+	mark.rotation.x=PI*.5
+	mark.position=DOT
+	world.add_child(mark)
+	piece(Vector3(0,.09,-.31),Vector3(.044,.045,.086),"252a2c")
+	for side in [-1,1]:
+		piece(Vector3(.023*side,.093,-.31),Vector3(.009,.028,.09),"44494b")
+	tube(Vector3(0,.2,-.31),Vector3(.033,.016,.033),"262829")
+	tube(Vector3(.048,.15,-.31),Vector3(.029,.015,.029),"35393a",Vector3(0,0,PI/2))
+
 func rifle(index:=0,optic:=false,preview:=false):
 	var axis := Vector3(PI*.5,0,0)
 	var steel := "2a3033"
@@ -24,7 +78,7 @@ func rifle(index:=0,optic:=false,preview:=false):
 	for z in [-.79,-.67,-.56]:
 		tube(Vector3(0,0,z),Vector3(.048,.025,.048),steel,axis)
 	piece(Vector3(0,.036,-.79),Vector3(.021,.075,.025),steel)
-	piece(Vector3(0,.077,-.79),Vector3(.007,.019,.008),"e0a854")
+	piece(POST-Vector3.UP*.0095,Vector3(.007,.019,.008),"e0a854")
 	for side in [-1,1]:
 		piece(Vector3(side*.016,.07,-.79),Vector3(.005,.032,.012),steel)
 		piece(Vector3(side*.029,0,-.485),Vector3(.022,.069,.195),["714226","965334","613623","34434b","324949","47504b","78513d","4c4438","403d32"][index],"boards")
@@ -66,10 +120,7 @@ func rifle(index:=0,optic:=false,preview:=false):
 			arm(Vector3(-.046,-.014,-.51+j*.021),Vector3(-.05,-.049,-.51+j*.021),.021,"514b3d")
 	if index>=6:
 		tube(Vector3(0,0,-.97),Vector3(.056,.2,.056),steel,axis)
-	if optic or index>=6:
-		piece(Vector3(0,.096,-.3),Vector3(.038,.06,.12),steel)
-		tube(Vector3(0,.13,-.31),Vector3(.07,.17,.07),"1e2426",axis)
-		tube(Vector3(0,.13,-.222),Vector3(.051,.008,.051),"39525b",axis)
+	if has_optic(index,optic): housing()
 	flush()
 	for mesh in world.get_children():
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

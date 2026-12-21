@@ -1485,7 +1485,7 @@
     "resolution": "384×192",
     "triangles": 0,
     "scene": "main.tscn",
-    "sha256": "f0b5421236fbc7ef047c0c331c429c0e8bed450d2060d4e12fb50c52d3ff338e"
+    "sha256": "ca0423a8a3702e03eb878c1231c4ffda22eecbaa5622e39c51128135b8c3a746"
   },
   {
     "path": "assets/previews/W08.png",
@@ -1497,7 +1497,7 @@
     "resolution": "384×192",
     "triangles": 0,
     "scene": "main.tscn",
-    "sha256": "3969e7babd0d401ff9839458254e4cbca40bfeda247cd386ae3a49ad5a5b5ea2"
+    "sha256": "43e4dbaaf483ad0ad3ece223cf6e98682e37dd2e63cfae8cd27cd76a4d7b2117"
   },
   {
     "path": "assets/previews/W09.png",
@@ -1509,7 +1509,7 @@
     "resolution": "384×192",
     "triangles": 0,
     "scene": "main.tscn",
-    "sha256": "14783e2d130a63c3327b4ddab35b77da54fc2489a67f2bd906c6b5f11b0a5730"
+    "sha256": "3bdb67024c2b373a104e4efe840ea12d4e214a782151a4aeb305349bd4298888"
   },
   {
     "path": "assets/patrol.scn",

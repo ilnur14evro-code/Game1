@@ -105,6 +105,11 @@ func run():
 	scene.aiming=false
 	scene.build_weapon()
 	await snap("equipment")
+	scene.command("aim")
+	for i in 7: await physics_frame
+	await snap("raising")
+	for i in 12: await physics_frame
+	await snap("optic")
 	scene.finish(false)
 	await snap("result")
 	scene.home()

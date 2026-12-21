@@ -19,6 +19,7 @@ var note := ""
 var flash := 0.0
 var autosave := 0.0
 var gun: Node3D
+var weapon_view=preload("res://systems/camera/weapon_view.gd").new()
 
 
 const C=preload("res://catalog.gd")
@@ -148,7 +149,7 @@ func page(id:String,title:String):
 	column.custom_minimum_size.x = 984
 	column.add_theme_constant_override("separation",10)
 	panel.add_child(column)
-	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.5.4",18,MINT)
+	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.5.5",18,MINT)
 	line(title,32)
 
 func profiles():
@@ -516,9 +517,7 @@ func build_weapon():
 	gun=Node3D.new()
 	eye.add_child(gun)
 	Equipment.new(gun).rifle(game.weapon,game.data.worn.O!="")
-	gun.position=Vector3(.195,-.315,-.195)
-	gun.rotation.y=.155
-	gun.scale.z=[1,.77,1.14][game.weapon/3]
+	weapon_view.configure(self)
 
 func spawn_actor(i:int):
 	var a := CharacterBody3D.new()
@@ -1001,9 +1000,9 @@ func fire():
 	var from=eye.global_position
 	var family:int = index / 3
 	var reach:float=[155.0,95.0,205.0][family]
-	var ray=PhysicsRayQueryParameters3D.create(from,from-eye.global_basis.z*reach,1,[player.get_rid()])
+	var ray=PhysicsRayQueryParameters3D.create(from,from+weapon_view.direction(eye)*reach,1,[player.get_rid()])
 	var result=get_world_3d().direct_space_state.intersect_ray(ray)
-	var muzzle:Vector3=gun.to_global(Vector3(0,0,-.94))
+	var muzzle:Vector3=gun.to_global(weapon_view.muzzle)
 	var fx=preload("res://shot_fx.gd").new()
 	district.add_child(fx)
 	fx.play(muzzle,result,not result.is_empty() and result.collider.has_meta("index"),options.quality>0)
@@ -1135,8 +1134,6 @@ func physiology(dt:float):
 	pace*=clampf(1-(kg-20-game.skill(1)*2)*.012,.5,1.0)
 	if r.injury and r.splint<=0: pace*=.7
 	eye.position.y=move_toward(eye.position.y,.045 if crouch else .65,dt*4)
-	look_scale=.55 if aiming else 1.0
-	eye.fov=move_toward(eye.fov,(34 if game.data.worn.O else 47) if aiming else 75,dt*(210 if game.data.worn.O else 192))
 	if options.gyro==2 or (options.gyro==1 and aiming):
 		var gyro=Input.get_gyroscope()
 		look(Vector2(-gyro.y,-gyro.x)*dt*250)
@@ -1165,13 +1162,7 @@ func _physics_process(dt):
 			r.reserve-=count
 	var phase=sin(maxf(r.reload,0)*PI/1.6)
 	var recoil=clampf(r.cool-Campaign.INTERVAL[game.weapon]+.15,0,.15)
-	var sway=sin(r.elapsed*10)*minf(player.velocity.length(),5)*.0015
-	var target=Vector3(0,-.087,-.18) if aiming else Vector3(.195,-.315+sway,-.195)
-	if aiming and (game.weapon>=6 or game.data.worn.O): target.y=-.17
-	gun.position=gun.position.lerp(target,minf(dt*14,1))
-	gun.rotation.y=move_toward(gun.rotation.y,0 if aiming else .155,dt*1.4)
-	gun.rotation.x=recoil*.39-phase*.32
-	gun.rotation.z=-.48*phase
+	weapon_view.update(self,dt,phase,recoil)
 	advance_ai(dt)
 	if r.hp<=0:
 		finish(false)

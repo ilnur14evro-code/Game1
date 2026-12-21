@@ -162,6 +162,7 @@ func run():
 	scene.begin()
 	scene.player.look_at(scene.actors[0].position)
 	scene.eye.look_at(scene.actors[0].global_position)
+	preload("res://tests/sights.gd").run(scene)
 	await physics_frame
 	scene.fire()
 	assert(g.raid.enemies[0].hp==43 and g.raid.shots==15)
