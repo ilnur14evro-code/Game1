@@ -1,0 +1,44 @@
+[
+  {
+    "path": "assets/models/industrial/cable_tray.glb",
+    "author": "ДОЛИНА",
+    "source": "tools/asset_pipeline/industrial.py",
+    "license": "Original project asset",
+    "sha256": "060ca7f261266697c4879214a75bc6303a19e6a6488cb093a4452ebf0d50dd1b"
+  },
+  {
+    "path": "assets/models/industrial/ventilation_grille.glb",
+    "author": "ДОЛИНА",
+    "source": "tools/asset_pipeline/industrial.py",
+    "license": "Original project asset",
+    "sha256": "eaf3eedcca72ffedadbaac2fce68614b2a92dea24f38b4545a19f47e7d18655e"
+  },
+  {
+    "path": "assets/models/industrial/pipe_elbow.glb",
+    "author": "ДОЛИНА",
+    "source": "tools/asset_pipeline/industrial.py",
+    "license": "Original project asset",
+    "sha256": "a43485f493c699401b1cb2a219be90a6a9ce8d0f826151b7be8bad2874a3d69c"
+  },
+  {
+    "path": "assets/models/industrial/electrical_cabinet.glb",
+    "author": "ДОЛИНА",
+    "source": "tools/asset_pipeline/industrial.py",
+    "license": "Original project asset",
+    "sha256": "46a2f82b41b922eb17ed2070c5df1cc6b6201ec9d4f9d46dd5aababd1239b552"
+  },
+  {
+    "path": "assets/models/industrial/steel_locker.glb",
+    "author": "ДОЛИНА",
+    "source": "tools/asset_pipeline/industrial.py",
+    "license": "Original project asset",
+    "sha256": "7a5aa68009155ed778b681edda8a33065f2260c3e33455032c113df33d15b4a3"
+  },
+  {
+    "path": "assets/models/industrial/workshop_shelf.glb",
+    "author": "ДОЛИНА",
+    "source": "tools/asset_pipeline/industrial.py",
+    "license": "Original project asset",
+    "sha256": "4596237a12f748dde5d55ddbf7a77832ad7f3df14ed5c4f10ef2dfaba28b6bd9"
+  }
+]

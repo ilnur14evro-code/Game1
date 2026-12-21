@@ -10,3 +10,5 @@ https://github.com/game-icons/icons/tree/82d948812bfe3f269ef8f731dcdb07b08160edc
 https://creativecommons.org/licenses/by/3.0/
 Авторы — Lorc, Delapouite, John Redman, Sbed, PriorBlue, Willdabeast, Skoll, Andy Meneely, Lucas, Guard13007, Caro Asercion.
 Убран фон, задан размер 128 × 128. Названия работ, авторы, адреса оригиналов и изменения перечислены по файлам в ASSET_MANIFEST.json.
+
+Первые шесть промышленных моделей этапа ART PHASE 01 и три текстуры созданы для ДОЛИНЫ средствами Blender. Генератор tools/asset_pipeline/industrial.py, реестр assets/ART_PHASE01.json. Внешние ресурсы в этот набор не включены.
