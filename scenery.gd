@@ -7,9 +7,11 @@ var shapes := {}
 var rng := RandomNumberGenerator.new()
 var world: Node3D
 var section := 0
+var art
 
 func _init(parent:Node3D):
 	world = parent
+	art=preload("res://art_library.gd").new(parent)
 	rng.seed = 1817
 	var cube := BoxMesh.new()
 	cube.size = Vector3.ONE
@@ -33,7 +35,14 @@ func material(key:String):
 		m.roughness = 0.93
 		if key=="plain": m.cull_mode=BaseMaterial3D.CULL_DISABLED
 		if key != "plain":
-			m.albedo_texture = load("res://art/"+key+".png")
+			var surfaces={"brick":"brick_4","boards":"brown_planks_03","plaster":"damaged_plaster","zinc":"box_profile_metal_sheet"}
+			if surfaces.has(key):
+				var source=load("res://assets/materials/"+surfaces[key]+".tres")
+				m.albedo_texture=source.albedo_texture
+				m.normal_enabled=true
+				m.normal_texture=source.normal_texture
+				m.normal_scale=.48
+			else: m.albedo_texture = load("res://art/"+key+".png")
 			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		materials[key] = m
 	return materials[key]
@@ -69,6 +78,7 @@ func piece(pos:Vector3,size:Vector3,color:String,skin:="plain",angles:=Vector3.Z
 		st.add_vertex(rot*v+pos)
 
 func flush():
+	art.flush()
 	for key in chunks:
 		var node := MeshInstance3D.new()
 		if key in ["plain10","plain11","plain12"]:
@@ -144,12 +154,9 @@ func house(side:int,i:int):
 		piece(p+Vector3(0,2.86,j*2.45),Vector3(6,.22,.18),"544539","boards")
 	var table := p+Vector3(side*1.73,0,-1.7)
 	world.collider(table+Vector3.UP*.43,Vector3(1.25,.86,1.75),"boards")
-	piece(table+Vector3.UP*.83,Vector3(1.25,.12,1.75),"846341","boards")
-	for a in [-1,1]:
-		for b in [-1,1]:
-			piece(table+Vector3(a*.52,.42,b*.74),Vector3(.09,.84,.09),"50433a")
-	for j in 3:
-		piece(table+Vector3(0,.95+j*.104,.4),Vector3(.43,.1,.38),"b29c71","boards",Vector3(0,j*.2,0))
+	art.place("WoodenTable_01",table,Vector3(1.25,.86,1.75))
+	var objects=["pot_enamel_01","desk_lamp_arm_01","alarm_clock_01","boombox","wooden_bowl_01","brass_pot_01","vintage_oil_lamp"]
+	art.place(objects[posmod(i*side,7)],table+Vector3.UP*.86,Vector3.UP*.24,0,27)
 	piece(p+Vector3(0,.048,0),Vector3(2.4,.015,3.8),"734636","plaster")
 	if clinic: clinic_room(p)
 	# Low fences leave a gap between neighbouring yards.
@@ -162,31 +169,20 @@ func house(side:int,i:int):
 		for y in [.21,.66]: piece(f+Vector3(0,y,.07),Vector3(4,.11,.08),"554e41")
 
 func pine(p:Vector3,h:float):
-	piece(p+Vector3.UP*h*.35,Vector3(.36,h*.7,.36),"514237","plain",Vector3.ZERO,"pole")
-	# Irregular branch whorls with drooping tips, lit individually.
-	var key := "plain"+str(section)
-	var st:SurfaceTool=chunks[key]
-	for layer in 12:
-		var y:=h*(.21+layer*.065)
-		var radius:=h*(.195-.014*layer)
-		var phase:=rng.randf_range(0,TAU)
-		for j in 10:
-			var angle:=phase+TAU*j/10
-			var axis:=Vector3(cos(angle),0,sin(angle))
-			var tip:=p+axis*radius*rng.randf_range(.65,1.28)+Vector3.UP*(y-h*.065)
-			var mid:=p+axis*radius*.38+Vector3.UP*y
-			var spread:=axis.cross(Vector3.UP)*radius*.32
-			st.set_color(Color(["20352e","354939","283d32","3c5143"][j%4]))
-			st.set_normal((axis*.6+Vector3.UP).normalized())
-			for v in [p+Vector3.UP*(y+h*.1),mid+spread,tip,p+Vector3.UP*(y+h*.1),tip,mid-spread]:
-				st.add_vertex(v)
+	var tree="pine_sapling_small" if int(absf(p.x+p.z))%4 else "tree_small_02"
+	var width=h*(.39 if tree=="pine_sapling_small" else .62)
+	art.place(tree,p-Vector3.UP*.1,Vector3(width,h,width),p.z,115)
+	if int(absf(p.z))%3==0:
+		art.place("fern_02",p+Vector3.RIGHT*.7,Vector3.UP*.65,p.x,32)
 
 func orchard(p:Vector3):
-	solid(p+Vector3.UP*1.1,Vector3(.24,2.2,.24),"594739")
-	for i in 10:
-		var branch := Vector3(cos(i*2.4),rng.randf_range(2.1,3.6),sin(i*2.4))
-		beam(p+Vector3.UP*1.25,p+branch,.1,"514539")
-		piece(p+branch,Vector3(1.5,1.42,1.5),["854523","ae6528","b78935","9c843a"][i%4],"plain",Vector3(.32,i,.7),"ball")
+	art.place("tree_small_02",p,Vector3(3.2,4.7,3.2),p.z,95)
+	world.collider(p+Vector3.UP*1.1,Vector3(.28,2.2,.28),"boards")
+
+func verge(p:Vector3,i:int,h:float):
+	var plants=["grass_medium_01","grass_medium_02","grass_bermuda_01","nettle_plant","weed_plant_02","celandine_01","dandelion_01","periwinkle_plant"]
+	var id=plants[i%3] if i%7 else plants[3+i%5]
+	art.place(id,p,Vector3.UP*h,i*2.39,29)
 
 func build():
 	terrain("VIL")
@@ -207,15 +203,17 @@ func build():
 		for i in 460:
 			var p := Vector3(side*rng.randf_range(3.38,6),0,rng.randf_range(-52,50))
 			var h := rng.randf_range(.09,.38)
-			for j in 3:
-				piece(p+Vector3(j*.06,h*.43,0),Vector3(.024,h,.016),["796134","a79559","847641"][j],"plain",Vector3(.12,j+i,j*.62-.62))
-		for i in 340:
-			var p := Vector3(side*rng.randf_range(1.1,3.65),.027,rng.randf_range(-52,50))
-			piece(p,Vector3(.042,.008,.087),["82582c","ad7838","77694c"][i%3],"plain",Vector3(0,i,0))
+			if absf(fmod(absf(p.z)+8,16)-8)>1.3: verge(p,i,h)
+		for i in 35:
+			var z:=rng.randf_range(-48,48)
+			art.place("sand_rocks_small_01",Vector3(side*3.35,.005,z),Vector3(.65,.055,.5),z,26)
+		for i in 12:
+			var edge:=Vector3(side*14,0,i*8-44)
+			art.place(["shrub_01","shrub_02","shrub_03","shrub_04","tree_stump_01","dead_tree_trunk","dry_branches_medium_01"][i%7],edge,Vector3.UP*rng.randf_range(.55,1.1),i,55)
 	section = 10
 	for i in 36:
 		var angle := TAU*i/36
-		piece(Vector3(cos(angle)*124,-7,sin(angle)*124),Vector3(91,rng.randf_range(42,85),55),"667a7c","plain",Vector3(.12,-angle,.21),"ball")
+		art.place("rock_face_02",Vector3(cos(angle)*124,-12,sin(angle)*124),Vector3(91,rng.randf_range(32,55),55),-angle,220)
 	section = 8
 	for z in [-19,-16,-13]: orchard(Vector3(5,0,z))
 	section = 8
@@ -299,7 +297,7 @@ func region(code:String):
 						var rock:=p+Vector3(side*j*5,0,0)
 						var h:=rng.randf_range(5,15)+j*3
 						if code=="PAS":
-							piece(rock,Vector3(10,h*2,18),"596167","plaster",Vector3(.12,.22,.3),"ball")
+							art.place("rock_face_01",rock-Vector3.UP*h*.5,Vector3(10,h*1.5,18),0,145)
 							world.collider(rock,Vector3(9,h,13))
 						else:
 							solid(rock,Vector3(7,5+j*5,13),"b4a891","plaster")
@@ -347,8 +345,7 @@ func region(code:String):
 	for j in 290:
 		var grass:=Vector3((1 if j%2 else -1)*rng.randf_range(3.55,10),0,rng.randf_range(-55,35))
 		if code=="RAI": grass.x*=1.32
-		for i in 3:
-			piece(grass+Vector3(i*.07,.11,0),Vector3(.028,rng.randf_range(.24,.51),.019),"897845","plain",Vector3(.12,j,i*.6-.6))
+		verge(grass,j,.22+.18*sin(j*.7))
 	match code:
 		"PAS":
 			for z in [-22,-17,-12]:
@@ -388,13 +385,23 @@ func shelter(rooms:Array):
 		solid(Vector3(x,.48,-7.75),Vector3(3.2,.96,.8),"805738","boards")
 		piece(Vector3(x,.99,-7.75),Vector3(3.43,.12,1),"b48d62","boards")
 		piece(Vector3(x,2.65,-9),Vector3(3.32,.68,.14),"2b3935")
-		piece(Vector3(x,1.17,-7.69),Vector3(.76,.25,.5),"544539","boards")
+		var goods=["wooden_crate_01","all_purpose_cleaner","bench_vice_01","binder_notebook","cardboard_box_01","Drill_01","binoculars","ammo_box"]
+		art.place(goods[i],Vector3(x,1.05,-7.69),Vector3.UP*.24,0,30)
 	for i in 16:
 		var side:=1 if i%2 else -1
 		var pos:=Vector3(side*(9 if i%4<2 else 15),0,-3+floori(i/4.0)*3.45)
-		solid(pos+Vector3.UP*.46,Vector3(2,.92,1.6),"685541","boards")
+		var stations=["worn_metal_rack","portable_generator","portable_searchlight","ventilation_grille","wooden_bucket_01","barrel_stove","drawer_cabinet","Sofa_01","tool_cart","drill_press_01","steel_locker","Barrel_01","wooden_bookshelf_worn","wooden_stool_01","wooden_military_crate","Television_01"]
+		var height:float=[1.9,1,.9,1,.6,1.2,1.1,.95,1,1.5,1.9,1,1.85,.58,.68,.85][i]
+		art.place(stations[i],pos,Vector3.UP*height,0,55)
+		world.collider(pos+Vector3.UP*height*.5,Vector3(1.1,height,.85))
 		for j in rooms[i]:
-			piece(pos+Vector3.UP*(1.15+j*.45),Vector3(1.6,.42,1.23),"637164","zinc")
+			art.place("wooden_crate_01",pos+Vector3(1.35,.36*j,0),Vector3(.52,.36,.48),0,35)
+	for i in 7:
+		art.place("caged_hanging_light",Vector3(i*4-12,3.16,0),Vector3.UP*.36)
+	for i in 5:
+		art.place("cable_tray",Vector3(-3,3.51,i*2-4),Vector3(.36,.14,2))
+	art.place("electrical_cabinet",Vector3(-13,0,10),Vector3(.72,1.1,.35),0,50,true)
+	art.place("workshop_shelf",Vector3(-10,0,10),Vector3(1.2,1.8,.5),0,50,true)
 	flush()
 
 func ground_height(x:float,z:float,code:String) -> float:
@@ -438,7 +445,7 @@ func broken_perimeter(code:String):
 		var p:=Vector3(cos(angle)*distance,0,sin(angle)*distance)
 		p.y=ground_height(p.x,p.z,code)
 		var dim:=Vector3(14,7+2*sin(angle*4),10)
-		piece(p+Vector3.UP*.85,dim,"807d71","plaster",Vector3(.06,-angle,.13),"ball")
+		art.place(["rock_07","rock_09","boulder_01"][i%3],p-Vector3.UP*1.5,dim,-angle,160)
 		world.collider(p+Vector3.UP*1.6,Vector3(10,4.2,9))
 
 func clinic_room(origin:Vector3):

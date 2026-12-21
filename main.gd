@@ -1255,10 +1255,6 @@ func hall():
 		gun=null
 		var hall_builder=preload("res://scenery.gd").new(district)
 		hall_builder.shelter(game.data.rooms)
-		for entry in [["electrical_cabinet",Vector3(-12,0,-8)],["steel_locker",Vector3(-10,0,-8)],["workshop_shelf",Vector3(-8,0,-8)]]:
-			var furnishing=load("res://assets/models/industrial/"+entry[0]+".glb").instantiate()
-			district.add_child(furnishing)
-			furnishing.position=entry[1]
 		for i in 8:
 			var x=(i-3.5)*3.65
 			var npc=Node3D.new()
