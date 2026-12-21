@@ -8,6 +8,7 @@ varying vec3 ground_position;
 void vertex() {
 	ground_position = VERTEX;
 }
+uniform bool wet_lane = false;
 void fragment() {
 	vec2 p = ground_position.xz;
 	float center = winding * (sin(p.y * .075) + .42 * sin(p.y * .17));
@@ -19,4 +20,15 @@ void fragment() {
 	float variation = .91 + .09 * sin(p.x*.22+p.y*.26)*cos(p.y*.351);
 	ALBEDO = mix(soil_color * soil, vec3(.56,.51,.43)*road, lane)*variation;
 	ROUGHNESS = mix(.98,.85,lane);
+	if (wet_lane) {
+		float wash = texture(dirt,p/19.0).r;
+		float rut = abs(distance_to_center - 0.94 + 0.07*sin(p.y*1.6));
+		float tracks = 1.0-smoothstep(.10,.29,rut+.08*(road-.5));
+		float mud = smoothstep(.19,.62,wash)*lane;
+		float pool = smoothstep(.72,.84,wash+tracks*.18+soil*.04)*lane;
+		ALBEDO *= 1.0 - .18*mud - .22*tracks;
+		ALBEDO = mix(ALBEDO,vec3(.075,.074,.065),pool*.7);
+		ROUGHNESS = mix(.95,.14,pool);
+		SPECULAR = .24 + pool*.4;
+	}
 }

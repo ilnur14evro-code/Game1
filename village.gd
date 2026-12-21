@@ -9,6 +9,11 @@ var editing := false
 var anchor := Vector2(0.135,0.76)
 var edit := Button.new()
 var pads := Control.new()
+var floating=false
+var stick_origin=Vector2.ZERO
+var dead_zone=9.0
+var stick_scale=1.0
+var stick_alpha=1.0
 var stick := Vector2.ZERO
 
 var district:Node3D
@@ -98,10 +103,15 @@ func toggle_edit():
 
 func center() -> Vector2:
 	var s := get_viewport().get_visible_rect().size
-	return (anchor*s).clamp(Vector2(115,170),Vector2(s.x*0.5-105,s.y-115))
+	if floating and left!=-1 and not editing: return stick_origin
+	var margin=stick_scale*97
+	return (anchor*s).clamp(Vector2(margin,margin),Vector2(s.x*.5-margin,s.y-margin))
 
 func draw_pads():
 	var c := center()
+	pads.modulate.a=stick_alpha
+	pads.draw_set_transform(c,0,Vector2.ONE*stick_scale)
+	c=Vector2.ZERO
 	pads.draw_circle(c,91,Color(0,0,0,0.22))
 	pads.draw_arc(c,91,0,TAU,64,Color.GOLD if editing else Color(1,1,1,0.55),3,true)
 	pads.draw_circle(c+stick*63,34,Color(1,1,1,0.68))
@@ -123,9 +133,12 @@ func _notification(what):
 func _input(e):
 	if e is InputEventScreenTouch:
 		if e.pressed:
-			if edit.get_global_rect().has_point(e.position):
+			if edit.visible and edit.get_global_rect().has_point(e.position):
 				return
-			if left == -1 and e.position.distance_to(center()) < 128:
+			if left==-1 and floating and not editing and e.position.x<get_viewport().get_visible_rect().size.x*.5:
+				stick_origin=e.position
+				left=e.index
+			elif left == -1 and e.position.distance_to(center()) < 108*stick_scale:
 				left = e.index
 			elif not editing and right == -1 and e.position.x >= get_viewport().get_visible_rect().size.x*0.5:
 				right = e.index
@@ -146,8 +159,8 @@ func _input(e):
 			anchor = e.position/get_viewport().get_visible_rect().size
 			anchor = center()/get_viewport().get_visible_rect().size
 		else:
-			var d:Vector2 = e.position-center()
-			stick = d.normalized()*clampf((d.length()-9)/70,0,1)
+			var d:Vector2 = (e.position-center())/stick_scale
+			stick = d.normalized()*clampf((d.length()-dead_zone)/(79-dead_zone),0,1)
 	pads.queue_redraw()
 
 func _physics_process(dt):

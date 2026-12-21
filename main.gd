@@ -1,9 +1,11 @@
 extends "res://village.gd"
 
+const Layouts=preload("res://ui/layouts.gd")
+const ItemArt=preload("res://ui/item_art.gd")
 const Equipment = preload("res://equipment.gd")
 const Campaign = preload("res://campaign.gd")
-const GOLD = Color("ffc669")
-const MINT = Color("8ae6c6")
+const GOLD = Color("e9b263")
+const MINT = Color("c4c6bf")
 var game = Campaign.new()
 var screen := "profiles"
 var menu := CanvasLayer.new()
@@ -21,7 +23,7 @@ var gun: Node3D
 
 const C=preload("res://catalog.gd")
 var overlay=preload("res://hud.gd").new()
-var options={"quality":1,"cap":60,"gyro":0,"shadows":true,"sensitivity":1.0,"scale":1.0,"alpha":.88,"layout":{},"fps":false,"volume":.6}
+var options={"quality":1,"cap":60,"gyro":0,"shadows":true,"sensitivity":1.0,"scale":1.0,"alpha":.88,"layout":{},"sizes":{},"opacity":{},"floating":false,"dead_zone":9.0,"auto_run":false,"profiles":{},"profile":2,"fps":false,"volume":.6}
 var fingers:={}
 var held:=false
 var loaded:="VIL"
@@ -33,6 +35,7 @@ var shop_id:=1
 
 
 var before_layout:={}
+var selected_control="fire"
 var before_anchor:=Vector2.ZERO
 
 var last_motion:=0.0
@@ -63,7 +66,13 @@ func _ready():
 	prompt.size=Vector2(632,64)
 	ui.add_child(editor_bar)
 	editor_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	editor_bar.position=Vector2(get_viewport().get_visible_rect().size.x*.5-270,133)
+	editor_bar.position=Vector2(get_viewport().get_visible_rect().size.x*.5-487,133)
+	editor_bar.add_child(button("Раскладка",change_profile))
+	for delta in [-.1,.1]:
+		var b=button("−" if delta<0 else "+",resize_control.bind(delta))
+		b.custom_minimum_size.x=58
+		editor_bar.add_child(b)
+	editor_bar.add_child(button("Видимость",fade_control))
 	editor_bar.add_child(button("Сохранить",end_layout.bind(true),true))
 	editor_bar.add_child(button("Отмена",end_layout.bind(false)))
 	editor_bar.add_child(button("Сброс",reset_layout))
@@ -84,7 +93,7 @@ func _ready():
 func style(color:Color) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = color
-	s.set_corner_radius_all(8)
+	s.set_corner_radius_all(2)
 	s.content_margin_left = 18
 	s.content_margin_right = 18
 	return s
@@ -96,9 +105,9 @@ func button(title:String, callback:Callable, primary:=false) -> Button:
 	b.custom_minimum_size = Vector2(160,54)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_font_size_override("font_size",21)
-	b.add_theme_stylebox_override("normal",style(Color("ffc669") if primary else Color("263f43")))
-	b.add_theme_stylebox_override("hover",style(Color("ffdc99") if primary else Color("365658")))
-	b.add_theme_stylebox_override("pressed",style(Color("507878")))
+	b.add_theme_stylebox_override("normal",style(Color("e9b263") if primary else Color("35383b")))
+	b.add_theme_stylebox_override("hover",style(Color("ffdc99") if primary else Color("4a4b49")))
+	b.add_theme_stylebox_override("pressed",style(Color("736045")))
 	if primary:
 		b.add_theme_color_override("font_color",Color("132323"))
 		b.add_theme_color_override("font_hover_color",Color("132323"))
@@ -121,6 +130,8 @@ func row() -> HBoxContainer:
 	return r
 
 func page(id:String,title:String):
+	fingers.clear()
+	held=false
 	screen = id
 	reset_input()
 	ui.hide()
@@ -129,14 +140,14 @@ func page(id:String,title:String):
 		menu.remove_child(child)
 		child.queue_free()
 	var shade := ColorRect.new()
-	shade.color = Color("07191cc9")
+	shade.color = Color("111316c9")
 	menu.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center_box := CenterContainer.new()
 	shade.add_child(center_box)
 	center_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var panel := PanelContainer.new()
-	var bg := style(Color("102427f9"))
+	var bg := style(Color("191b1df9"))
 	bg.content_margin_top = 25
 	bg.content_margin_bottom = 25
 	bg.content_margin_left = 36
@@ -147,27 +158,24 @@ func page(id:String,title:String):
 	column.custom_minimum_size.x = 984
 	column.add_theme_constant_override("separation",10)
 	panel.add_child(column)
-	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.4.3",18,MINT)
+	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.5.0",18,MINT)
 	line(title,32)
 
 func profiles():
-	page("profiles","Выберите профиль")
-	for i in range(1,4):
-		var preview = Campaign.new()
-		var ok = preview.load_slot(i)
-		var status := "Новый персонаж"
-		if not ok: status = "Ошибка сохранения"
-		elif not preview.raid.is_empty(): status = "Вылазка приостановлена"
-		elif preview.data.revision: status = "Убежище    •    %d ₽    •    %d XP" % [preview.data.cash,preview.data.xp]
-		var b := button("Профиль %d      /      %s" % [i,status],select.bind(i))
-		b.disabled = not ok
-		column.add_child(b)
-	line("Прогресс сохраняется на этом устройстве",19,MINT)
-	column.add_child(button("Закрыть игру",get_tree().quit))
+	screen="profiles"
+	reset_input()
+	ui.hide()
+	menu.show()
+	for child in menu.get_children():
+		menu.remove_child(child)
+		child.queue_free()
+	var landing=preload("res://ui/landing.gd").new()
+	menu.add_child(landing)
+	landing.build(self)
 
 func select(i:int):
 	if not game.load_slot(i): return
-	if game.raid.is_empty(): home()
+	if game.raid.is_empty(): hall()
 	else:
 		restore()
 		paused()
@@ -314,6 +322,7 @@ func market(n:=0):
 	line("Оборот %d ₽     /     Репутация %.2f     /     Уровень %d"%[d.turn[t],d.progress[t]*.04,game.level],19,MINT)
 	for id in products.slice(n*5,n*5+5):
 		var r=row()
+		ItemArt.show_in(r,id)
 		var price=C.ITEMS[id][1]
 		var rank=C.SHOPS[t][id]
 		var desc=item_name(id)
@@ -335,20 +344,8 @@ func deal(id:String,buy:bool,n:int):
 
 func store(n:=0):
 	var d=game.data
-	n=clampi(n,0,maxi(0,ceili(d.stock.size()/5.0)-1))
-	page("store","Склад   %d / %d    •    %d ₽"%[game.cells(d.stock),game.storage(),d.cash])
-	line("Продажа   /   "+C.TRADERS[shop_id]+"     •     Экипировано   /   "+weapon_name()+"  "+item_name(d.worn.A),19,MINT)
-	for id in d.stock.keys().slice(n*5,n*5+5):
-		var r=row()
-		line("%s   ×%d"%[item_name(id),d.stock[id]],19,Color.WHITE,r)
-		if id[0] in ["A","B","W","M","U"]:
-			r.add_child(button("Взять" if id[0]=="U" else "Надеть",equip.bind(id,n)))
-		if C.ITEMS[id][1]>0:
-			r.add_child(button("Продать  %d"%int(C.ITEMS[id][1]*(.5+.03*game.skill(7))),deal.bind(id,false,n)))
-	var actions=row()
-	actions.add_child(button("Комплект",kit))
-	actions.add_child(button("Ремонт  %d ₽"%game.repair_price(),repair))
-	pager(n,ceili(d.stock.size()/5.0),store,home)
+	page("store","Склад    /    %d из %d ячеек     •     %d ₽"%[game.cells(d.stock),game.storage(),d.cash])
+	preload("res://ui/warehouse.gd").new().build(self)
 
 func equip(id:String,n:int):
 	if game.equip(id):
@@ -362,7 +359,10 @@ func kit():
 	var d=game.data
 	page("kit","Комплект    /    %d из %d"%[game.cells(d.packed),game.capacity()])
 	for k in d.worn:
-		if d.worn[k]: line(item_name(d.worn[k]),19)
+		if d.worn[k]:
+			var slot=row()
+			ItemArt.show_in(slot,d.worn[k])
+			line(item_name(d.worn[k]),19,Color.WHITE,slot)
 	line(describe(d.packed).left(90),18,MINT)
 	column.add_child(button("Вернуть расходники",unpack))
 	column.add_child(button("На склад",store))
@@ -499,7 +499,6 @@ func build_landmarks():
 		crate.position=p
 		Equipment.new(crate).chest()
 		boxes.append(crate)
-		sign_at(p+Vector3.UP*2.35,game.sites[i],GOLD)
 	for i in gate_count():
 		var e=Campaign.EXITS[i]
 		for side in [-1,1]:
@@ -537,14 +536,9 @@ func spawn_actor(i:int):
 	col.shape = CapsuleShape3D.new()
 	a.add_child(col)
 	a.rotation.y=game.raid.enemies[i].yaw
-	Equipment.new(a).guard(game.raid.enemies[i].boss)
-	var tag = sign_at(Vector3.ZERO,"",Color("ff946b"))
-	tag.reparent(a,false)
-	tag.position = Vector3.UP*1.18
-	tag.pixel_size = .0028
-	tag.visibility_range_begin = 2.8
-	tag.visibility_range_end = 12
-	tag.name = "Tag"
+	var body=preload("res://systems/patrol.gd").new()
+	body.name="UpperBody"
+	a.add_child(body)
 	actors.append(a)
 	update_actor(i)
 
@@ -554,7 +548,6 @@ func update_actor(i:int):
 	a.visible = hp > 0
 	a.collision_layer = 1 if hp > 0 else 0
 	a.collision_mask = a.collision_layer
-	a.get_node("Tag").text = (game.boss[0] if game.raid.enemies[i].boss else ["Патруль","Охрана","Опытный"][game.raid.enemies[i].tier]) + "  %d" % hp
 
 func begin():
 	if game.start() and persist():
@@ -645,6 +638,9 @@ func apply_settings():
 	overlay.radius_scale=options.scale
 	overlay.modulate.a=options.alpha
 	overlay.controls=options.layout
+	sync_stick()
+	floating=options.floating
+	dead_zone=options.dead_zone
 	sound.volume_db=linear_to_db(maxf(options.volume,.0001))
 
 func save_settings():
@@ -674,7 +670,10 @@ func settings():
 		slider.custom_minimum_size=Vector2(520,50)
 		slider.value_changed.connect(adjust.bind(s[0]))
 		r.add_child(slider)
-	line("На телефоне гироскоп работает при наличии датчика. Размер и положение кнопок сохраняются.",17)
+	r=row()
+	r.add_child(button("Плавающий джойстик" if options.floating else "Фиксированный джойстик",set_option.bind("floating",not options.floating)))
+	r.add_child(button("Мёртвая зона   %d"%options.dead_zone,set_option.bind("dead_zone",fmod(options.dead_zone+6,24))))
+	r.add_child(button("Автобег   "+("Вкл" if options.auto_run else "Выкл"),set_option.bind("auto_run",not options.auto_run)))
 	column.add_child(button("Готово",close_settings,true))
 
 func adjust(value:float,key:String):
@@ -695,23 +694,50 @@ func close_settings():
 	else: paused()
 
 func edit_layout():
-	before_layout=options.layout.duplicate()
+	before_layout=options.duplicate(true)
 	before_anchor=anchor
 	editing=true
 	editor_bar.show()
 	resume()
-	prompt.text="Перетащите кнопки и джойстик"
+	update_selection()
 	pads.queue_redraw()
 
+func change_profile():
+	Layouts.switch(self)
+
+func resize_control(delta):
+	options.sizes[selected_control]=clampf(options.sizes.get(selected_control,1.0)+delta,.5,2)
+	update_selection()
+
+func fade_control():
+	var value=options.opacity.get(selected_control,1.0)-.2
+	options.opacity[selected_control]=1.0 if value<.29 else value
+	update_selection()
+
+func sync_stick():
+	stick_scale=options.sizes.get("stick",1.0)
+	stick_alpha=options.opacity.get("stick",1.0)
+	pads.queue_redraw()
+
+func update_selection():
+	sync_stick()
+	var status="Зоны пересекаются" if Layouts.conflicts(self) else "Перетащите элемент"
+	prompt.text="%s   •   Пальцев %d   •   Размер %d%%   •   Видимость %d%%"%[status,options.profile,roundi(options.sizes.get(selected_control,1.0)*100),roundi(options.opacity.get(selected_control,1.0)*100)]
+	overlay.queue_redraw()
+
 func reset_layout():
-	options.layout.clear()
+	options.sizes.clear()
+	options.opacity.clear()
+	options.layout=Layouts.preset(options.profile)
+	overlay.controls=options.layout
 	anchor=Vector2(.135,.76)
+	update_selection()
 	pads.queue_redraw()
 	overlay.queue_redraw()
 
 func end_layout(save:bool):
 	if not save:
-		options.layout=before_layout
+		options=before_layout
 		anchor=before_anchor
 		apply_settings()
 	else: save_settings()
@@ -730,6 +756,7 @@ func inventory(n:=0):
 	line("Сытость %d    Вода %d    Тепло %d    Усталость %d    Травмы %d"%[r.food,r.water,r.warmth,r.fatigue,r.injury],19,MINT)
 	for id in keys.slice(n*4,n*4+4):
 		var line_row=row()
+		ItemArt.show_in(line_row,id)
 		line("%s ×%d    /    %d в защите"%[item_name(id),r.bag.get(id,0),r.safe.get(id,0)],18,Color.WHITE,line_row)
 		if r.bag.has(id):
 			if id[0]=="U": line_row.add_child(button("Применить",use_item.bind(id,n)))
@@ -791,7 +818,11 @@ func abandon():
 	column.add_child(button("Признать гибель",finish.bind(false)))
 
 func finish(success:bool):
-	if game.finish(success) and persist(): home()
+	if game.finish(success) and persist():
+		page("result","Итоги вылазки")
+		line(game.data.summary,24,GOLD)
+		line("Успешные выходы   %d     /     Потери   %d"%[game.data.wins,game.data.losses])
+		column.add_child(button("В убежище",home,true))
 
 func _notification(what):
 	if not is_node_ready(): return
@@ -829,10 +860,17 @@ func _input(e):
 	else: return
 	if pressed:
 		if editing and editor_bar.get_global_rect().has_point(pos): return
+		if pointer in fingers or pointer==left or pointer==right: return
 		var k=overlay.pick(pos)
+		if editing and not k and pos.distance_to(center())<=108*stick_scale:
+			selected_control="stick"
+			update_selection()
 		if k:
 			fingers[pointer]=k
-			if not editing: command(k)
+			if editing:
+				selected_control=k
+				update_selection()
+			else: command(k)
 			return
 	if fingers.has(pointer):
 		var key=fingers[pointer]
@@ -841,10 +879,10 @@ func _input(e):
 			held="fire" in fingers.values() or "secondary" in fingers.values()
 		elif editing:
 			var gap=Vector2.ONE*(overlay.radius(key)+6)
-			if not editor_bar.get_global_rect().grow(15).has_point(pos):
+			if not editor_bar.get_global_rect().grow(gap.x).has_point(pos):
 				options.layout[key]=pos.clamp(gap,overlay.size-gap)/overlay.size
-				overlay.queue_redraw()
-		elif key=="fire" and e is InputEventScreenDrag: look(e.relative)
+				update_selection()
+		elif key in ["fire","secondary"] and e is InputEventScreenDrag: look(e.relative)
 		return
 	if pointer==1000:
 		if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
@@ -963,7 +1001,7 @@ func fire():
 	var muzzle:Vector3=gun.to_global(Vector3(0,0,-.94))
 	var fx=preload("res://shot_fx.gd").new()
 	district.add_child(fx)
-	fx.play(muzzle,result,not result.is_empty() and result.collider.has_meta("index"))
+	fx.play(muzzle,result,not result.is_empty() and result.collider.has_meta("index"),options.quality>0)
 	eye.rotation.x=minf(1.45,eye.rotation.x+(.005 if aiming else .012))
 	if result.is_empty() or not result.collider.has_meta("index"): return
 	var i=result.collider.get_meta("index")
@@ -1000,7 +1038,7 @@ func advance_ai(dt:float):
 		if enemy.hp<=0: continue
 		var budget=[4,6,8,8][options.quality]
 		if not i in active or active.find(i)>=budget:
-			a.get_node("Tag").hide()
+			a.get_node("UpperBody").stride(0)
 			continue
 		var distance=a.position.distance_to(player.position)
 		enemy.sense-=dt
@@ -1017,9 +1055,9 @@ func advance_ai(dt:float):
 			enemy.attention=0.0
 			enemy.memory=maxf(0,enemy.memory-dt)
 		var contact:bool=enemy.attention>=[.9,.6,.45][enemy.tier]
-		a.get_node("Tag").visible=contact
+		a.get_node("UpperBody").stride(0)
 		var reaction:float=a.get_meta("reaction",0.0)
-		var upper:Node3D=a.get_node("UpperBody")
+		var upper=a.get_node("UpperBody")
 		upper.rotation.x=sin(r.elapsed*2.6)*.025-reaction*.58
 		a.set_meta("reaction",maxf(0,reaction-dt))
 		if not enemy.memory:
@@ -1034,9 +1072,6 @@ func advance_ai(dt:float):
 		enemy.yaw=a.rotation.y
 		var retreat:bool=enemy.hp<enemy.max*.25 and not enemy.boss
 		var walk:bool=retreat or a.position.distance_to(target)>(3.0 if contact else 1.0)
-		var stride=sin(r.elapsed*9.0)*.39 if walk else 0.0
-		a.get_node("LeftLeg").rotation.x=stride
-		a.get_node("RightLeg").rotation.x=-stride
 		if walk:
 			var heading:Vector3=-a.basis.z*(-1 if retreat else 1)
 			if a.test_move(a.transform,heading*.65):
@@ -1046,6 +1081,7 @@ func advance_ai(dt:float):
 			a.velocity=heading*(2.5 if enemy.boss else (1.9 if enemy.memory else .85))
 			a.velocity.y=-3.0
 			a.move_and_slide()
+			upper.stride(Vector2(a.get_real_velocity().x,a.get_real_velocity().z).length())
 			enemy.pos=a.position
 		enemy.cool-=dt
 		if contact and enemy.cool<=0 and hit(a.position+Vector3.UP*.4,player.position,a)==player:
@@ -1065,7 +1101,7 @@ func physiology(dt:float):
 	var r=game.raid
 	var kg=game.mass()
 	if r.stamina>=20: fatigue_stop=false
-	var running=sprint and not fatigue_stop and not crouch and kg<45 and player.velocity.length()>1
+	var running=(sprint or (options.auto_run and stick.y<-.93)) and not fatigue_stop and not crouch and kg<45 and player.velocity.length()>1
 	r.rest-=dt
 	if running:
 		r.stamina=maxf(0,r.stamina-dt*14*(1-.1*game.skill(0)))
@@ -1119,7 +1155,7 @@ func _physics_process(dt):
 	var phase=sin(maxf(r.reload,0)*PI/1.6)
 	var recoil=clampf(r.cool-Campaign.INTERVAL[game.weapon]+.15,0,.15)
 	var sway=sin(r.elapsed*10)*minf(player.velocity.length(),5)*.0015
-	var target=Vector3(0,-.116,-.18) if aiming else Vector3(.195,-.315+sway,-.195)
+	var target=Vector3(0,-.087,-.18) if aiming else Vector3(.195,-.315+sway,-.195)
 	if aiming and (game.weapon>=6 or game.data.worn.O): target.y=-.17
 	gun.position=gun.position.lerp(target,minf(dt*14,1))
 	gun.rotation.y=move_toward(gun.rotation.y,0 if aiming else .155,dt*1.4)
@@ -1203,7 +1239,7 @@ func hall():
 			district.add_child(npc)
 			npc.position=Vector3(x,1,-9)
 			npc.rotation.y=PI
-			Equipment.new(npc).guard(false)
+			npc.add_child(preload("res://systems/patrol.gd").new())
 			sign_at(Vector3(x,2.65,-8.87),C.TRADERS[i],GOLD)
 		for i in 16:
 			var side=1 if i%2 else -1

@@ -418,6 +418,7 @@ func terrain(code:String):
 	terrain_mesh.mesh=surface.commit()
 	var mat := ShaderMaterial.new()
 	mat.shader=preload("res://ground.gdshader")
+	mat.set_shader_parameter("wet_lane",code=="VIL")
 	mat.set_shader_parameter("dirt",load("res://art/soil.png"))
 	mat.set_shader_parameter("gravel",load("res://art/road.png"))
 	mat.set_shader_parameter("soil_color",Color("9d9272" if rural else "92918b"))

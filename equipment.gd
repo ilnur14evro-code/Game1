@@ -13,7 +13,7 @@ func arm(a:Vector3,b:Vector3,r:float,c:String):
 	oval(a,Vector3.ONE*r,c)
 	oval(b,Vector3.ONE*r,c)
 
-func rifle(index:=0,optic:=false):
+func rifle(index:=0,optic:=false,preview:=false):
 	var axis := Vector3(PI*.5,0,0)
 	var steel := "2a3033"
 	var edge := "4b5357"
@@ -42,10 +42,28 @@ func rifle(index:=0,optic:=false):
 	for i in 3:
 		tube(Vector3(-.043,-.004,-.354+i*.063),Vector3(.013,.006,.013),edge,Vector3(0,0,PI/2))
 	piece(Vector3(0,-.115,-.338),Vector3(.061,.154,.09),"1b2022","plain",Vector3(.18,0,0))
-	arm(Vector3(-.194,-.235,-.19),Vector3(-.075,-.081,-.457),.108,"424b40")
-	arm(Vector3(-.078,-.08,-.457),Vector3(-.036,-.036,-.476),.089,"302e29")
-	for j in 4:
-		arm(Vector3(-.046,-.014,-.51+j*.021),Vector3(-.05,-.049,-.51+j*.021),.021,"514b3d")
+	# Distinct silhouettes on the inspection bench and in first person.
+	var trim=["765032","965334","613623","34434b","324949","47504b","78513d","4c4438","403d32"][index]
+	var pattern=index%3
+	if pattern==0:
+		tube(Vector3(0,0,-.87),Vector3(.066,.19,.066),edge,axis)
+	elif pattern==1:
+		for j in 6:
+			tube(Vector3(0,0,-.66-j*.021),Vector3(.058,.013,.058),steel,axis)
+	else:
+		tube(Vector3(0,-.042,-.68),Vector3(.055,.32,.055),trim,axis)
+		piece(Vector3(0,-.043,-.7),Vector3(.06,.046,.16),steel)
+	if preview:
+		piece(Vector3(0,-.105,-.2),Vector3(.06,.165,.075),trim,"boards",Vector3(-.29,0,0))
+		piece(Vector3(0,-.01,-.025),Vector3(.058,.064,.26),steel)
+		piece(Vector3(0,-.042,.082),Vector3(.066,.14,.045),edge)
+		if index<3 or index>=6:
+			piece(Vector3(0,-.042,.015),Vector3(.064,.102,.17),trim,"boards",Vector3(.16,0,0))
+	else:
+		arm(Vector3(-.194,-.235,-.19),Vector3(-.075,-.081,-.457),.108,"424b40")
+		arm(Vector3(-.078,-.08,-.457),Vector3(-.036,-.036,-.476),.089,"302e29")
+		for j in 4:
+			arm(Vector3(-.046,-.014,-.51+j*.021),Vector3(-.05,-.049,-.51+j*.021),.021,"514b3d")
 	if index>=6:
 		tube(Vector3(0,0,-.97),Vector3(.056,.2,.056),steel,axis)
 	if optic or index>=6:
@@ -55,59 +73,6 @@ func rifle(index:=0,optic:=false):
 	flush()
 	for mesh in world.get_children():
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-func guard(boss:bool):
-	var root := world
-	world = Node3D.new()
-	world.name = "UpperBody"
-	root.add_child(world)
-	var coat := "9d693a" if boss else "594c41"
-	var dark := "292c29"
-	var olive := "454b3f"
-	var gloves := "312c27"
-	oval(Vector3(0,.06,0),Vector3(.57,.85,.39),coat)
-	tube(Vector3(0,-.16,0),Vector3(.5,.28,.37),coat)
-	tube(Vector3(0,-.16,0),Vector3(.53,.09,.39),dark)
-	for side in [-1,1]:
-		piece(Vector3(side*.22,-.13,-.15),Vector3(.13,.25,.16),"6b6454","boards",Vector3(.08,0,side*.1))
-		oval(Vector3(side*.205,.38,-.035),Vector3(.25,.2,.29),coat)
-	oval(Vector3(0,.25,0),Vector3(.57,.48,.42),olive)
-	piece(Vector3(0,.15,-.184),Vector3(.365,.36,.078),olive)
-	piece(Vector3(0,.27,-.23),Vector3(.17,.043,.012),"d1a353")
-	for j in 3:
-		piece(Vector3((j-1)*.119,.07,-.24),Vector3(.107,.164,.061),dark)
-		piece(Vector3((j-1)*.119,.116,-.27),Vector3(.109,.055,.02),"6e6c52")
-	piece(Vector3(0,.18,.229),Vector3(.39,.5,.195),"494837")
-	tube(Vector3(0,.475,0),Vector3(.34,.18,.33),"764333" if not boss else "d09942")
-	oval(Vector3(0,.661,-.02),Vector3(.322,.417,.33),"a3785c")
-	oval(Vector3(0,.608,-.066),Vector3(.317,.252,.32),dark)
-	piece(Vector3(0,.708,-.171),Vector3(.26,.061,.033),"191e21")
-	oval(Vector3(0,.81,.005),Vector3(.419,.3,.43),olive if not boss else "754c32")
-	tube(Vector3(0,.757,0),Vector3(.431,.042,.46),dark)
-	if boss:
-		oval(Vector3(0,.91,0),Vector3(.45,.17,.46),"a17440")
-	for side in [-1,1]:
-		piece(Vector3(side*.162,.331,-.171),Vector3(.052,.198,.04),dark)
-		var elbow := Vector3(side*.333,.031,.01)
-		arm(Vector3(side*.255,.34,0),elbow,.177,coat)
-		var palm := Vector3(side*.078,.231,-.43-side*.108)
-		arm(elbow,palm,.144,coat)
-		oval(palm,Vector3(.135,.15,.13),gloves)
-	tube(Vector3(0,.276,-.493),Vector3(.052,.68,.052),dark,Vector3(PI*.5,0,0))
-	piece(Vector3(0,.279,-.37),Vector3(.102,.12,.333),"242526")
-	piece(Vector3(0,.181,-.42),Vector3(.064,.2,.08),olive)
-	flush()
-	var torso := root
-	for side in [-1,1]:
-		world = Node3D.new()
-		world.name = "LeftLeg" if side<0 else "RightLeg"
-		torso.add_child(world)
-		world.position = Vector3(side*.142,-.226,0)
-		arm(Vector3.ZERO,Vector3(0,-.335,-.04),.213,olive)
-		arm(Vector3(0,-.336,-.04),Vector3(0,-.638,0),.17,"383e37")
-		oval(Vector3(0,-.353,-.103),Vector3(.19,.2,.112),dark)
-		piece(Vector3(0,-.694,-.048),Vector3(.182,.147,.31),"2a2623")
-		flush()
 
 func chest():
 	piece(Vector3(0,.39,0),Vector3(1.25,.78,.74),"946b44","boards")

@@ -1,0 +1,76 @@
+extends SceneTree
+var scene
+func _initialize():
+	run.call_deferred()
+
+func snap(id):
+	for i in 2: await process_frame
+	await RenderingServer.frame_post_draw
+	var image = root.get_texture().get_image()
+	assert(image.save_png(OS.get_environment("FRAMES")+"/"+id+".png")==OK)
+
+func run():
+	if OS.get_environment("GAME1_TEST")!="isolated": quit(1);return
+	scene=load("res://main.tscn").instantiate()
+	root.add_child(scene)
+	await create_timer(.24).timeout
+	await snap("profiles")
+	scene.select(3)
+	await snap("spawn")
+	scene.home()
+	await snap("home")
+	scene.settings()
+	await snap("settings")
+	scene.store()
+	await snap("store")
+	scene.kit()
+	await snap("kit")
+	scene.market()
+	await snap("market")
+	scene.contact(1,false)
+	await snap("job")
+	scene.hall()
+	await snap("hall")
+	scene.home()
+	scene.begin()
+	await snap("village")
+	scene.stick=Vector2(.6,-.65)
+	scene.pads.queue_redraw()
+	await snap("controls")
+	scene.reset_input()
+	scene.pause_game()
+	scene.edit_layout()
+	await snap("editor")
+	scene.end_layout(false)
+	scene.player.position=Vector3(-8.1,1.04,.45)
+	scene.player.rotation.y=.38
+	await snap("clinic")
+	scene.player.position=Vector3(0,1.04,9)
+	scene.player.rotation.y=0
+	scene.actors[0].position=Vector3(0,1.05,6.6)
+	scene.actors[0].rotation.y=PI
+	scene.game.raid.enemies[0].target=scene.player.position
+	scene.game.raid.enemies[0].memory=4
+	scene.eye.rotation.x=-.22
+	await snap("patrol")
+	scene.actors[0].position.z=4
+	for i in 13: await physics_frame
+	await snap("walk")
+	scene.command("aim")
+	for i in 18: await physics_frame
+	await snap("aim")
+	scene.command("aim")
+	for i in 16: await physics_frame
+	scene.command("fire")
+	await snap("shot")
+	scene.game.data.worn.W="W07"
+	scene.aiming=false
+	scene.build_weapon()
+	await snap("equipment")
+	scene.finish(false)
+	await snap("result")
+	scene.home()
+	scene.game.data.map="FOR"
+	scene.begin()
+	await snap("forest")
+	quit()
