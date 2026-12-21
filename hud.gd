@@ -95,7 +95,7 @@ func _draw():
 		var p=location(k)
 		var rad=radius(k)
 		if k=="action" and scene.near<0 and not scene.editing: continue
-		var active:bool=(k=="run" and scene.sprint) or (k=="aim" and scene.aiming) or (k=="crouch" and scene.crouch) or k=="action"
+		var active:bool=(k=="run" and (scene.sprint or scene.runner.locked or (scene.runner.automatic(scene.options,scene.stick) and not scene.aiming and not scene.crouch and not scene.fatigue_stop))) or (k=="aim" and scene.aiming) or (k=="crouch" and scene.crouch) or k=="action"
 		var c=AMBER if active or scene.editing else WHITE
 		var opacity=scene.options.opacity.get(k,1.0)
 		var bg=Color("805324bc") if active else Color("17191ba8")

@@ -23,7 +23,7 @@ var gun: Node3D
 
 const C=preload("res://catalog.gd")
 var overlay=preload("res://hud.gd").new()
-var options={"quality":1,"cap":60,"gyro":0,"shadows":true,"sensitivity":1.0,"scale":1.0,"alpha":.88,"layout":{},"sizes":{},"opacity":{},"touch":{},"secondary":true,"floating":false,"dead_zone":9.0,"auto_run":false,"profiles":{},"profile":2,"fps":false,"volume":.6}
+var options={"quality":1,"cap":60,"gyro":0,"shadows":true,"sensitivity":1.0,"scale":1.0,"alpha":.88,"layout":{},"sizes":{},"opacity":{},"touch":{},"secondary":true,"floating":false,"dead_zone":9.0,"auto_run":false,"run_threshold":.93,"run_lock":false,"profiles":{},"profile":2,"fps":false,"volume":.6}
 var fingers:={}
 var held:=false
 var loaded:="VIL"
@@ -148,7 +148,7 @@ func page(id:String,title:String):
 	column.custom_minimum_size.x = 984
 	column.add_theme_constant_override("separation",10)
 	panel.add_child(column)
-	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.5.3",18,MINT)
+	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.5.4",18,MINT)
 	line(title,32)
 
 func profiles():
@@ -666,7 +666,7 @@ func settings():
 	r=row()
 	r.add_child(button("Плавающий джойстик" if options.floating else "Фиксированный джойстик",set_option.bind("floating",not options.floating)))
 	r.add_child(button("Мёртвая зона   %d"%options.dead_zone,set_option.bind("dead_zone",fmod(options.dead_zone+6,24))))
-	r.add_child(button("Автобег   "+("Вкл" if options.auto_run else "Выкл"),set_option.bind("auto_run",not options.auto_run)))
+	r.add_child(button("Бег   /   Настроить",runner.settings.bind(self)))
 	column.add_child(button("Готово",close_settings,true))
 
 func adjust(value:float,key:String):
@@ -887,7 +887,9 @@ func _input(e):
 				update_selection()
 			else: look(e.relative)
 		return
+	if e is InputEventScreenTouch and not e.pressed: runner.touch(self,e)
 	super(e)
+	if e is InputEventScreenDrag or (e is InputEventScreenTouch and e.pressed): runner.touch(self,e)
 	if editing: update_selection()
 
 func look(delta:Vector2):
@@ -900,6 +902,13 @@ func command(k:String):
 		elif k=="action": counter()
 		return
 	var r=game.raid
+	if k in ["aim","run","crouch","fire","secondary","reload"]:
+		var stop=runner.locked and k=="run"
+		runner.cancel()
+		pads.queue_redraw()
+		if stop:
+			sprint=false
+			return
 	match k:
 		"pause": pause_game()
 		"bag":
@@ -915,9 +924,9 @@ func command(k:String):
 		"reload":
 			if r.reserve>0 and r.shots<game.magazine and r.reload<=0: r.reload=1.6
 		"run":
-			sprint=not sprint
 			aiming=false
 			if crouch: stance()
+			if not crouch: sprint=not sprint
 		"crouch": stance()
 		"jump":
 			if player.is_on_floor() and r.stamina>=12 and game.mass()<45 and not crouch:
@@ -1097,13 +1106,19 @@ func physiology(dt:float):
 	var r=game.raid
 	var kg=game.mass()
 	if r.stamina>=20: fatigue_stop=false
-	var running=(sprint or (options.auto_run and stick.y<-.93)) and not fatigue_stop and not crouch and kg<45 and player.velocity.length()>1
+	if (runner.locked or runner.armed) and (kg>=45 or fatigue_stop or r.stamina<=0 or crouch or aiming):
+		runner.cancel()
+		pads.queue_redraw()
+	var requested=sprint or runner.locked or runner.automatic(options,stick)
+	var running=requested and not aiming and not fatigue_stop and not crouch and kg<45 and Vector2(player.velocity.x,player.velocity.z).length()>1
 	r.rest-=dt
 	if running:
 		r.stamina=maxf(0,r.stamina-dt*14*(1-.1*game.skill(0)))
 		r.rest=1.2
 		if r.stamina==0:
 			fatigue_stop=true
+			runner.cancel()
+			pads.queue_redraw()
 			sprint=false
 			game.practice(0,5)
 	elif r.rest<=0:

@@ -21,6 +21,7 @@ var district:Node3D
 var sensitivity:=1.0
 var aiming:=false
 var sprint:=false
+var runner=preload("res://systems/movement/run_control.gd").new()
 var crouch:=false
 var pace:=5.0
 var look_scale:=1.0
@@ -128,12 +129,19 @@ func draw_pads():
 	c=Vector2.ZERO
 	pads.draw_circle(c,91,Color(0,0,0,0.22))
 	pads.draw_arc(c,91,0,TAU,64,Color.GOLD if editing else Color(1,1,1,0.55),3,true)
-	pads.draw_circle(c+stick*63,34,Color(1,1,1,0.68))
+	pads.draw_circle(c+(Vector2.UP if runner.locked else stick)*63,34,Color(1,1,1,0.68))
 	for i in range(4):
 		var d := Vector2.UP.rotated(i*PI/2)
 		pads.draw_line(c+d*74,c+d*83,Color.WHITE,3)
 
+	if runner.armed or runner.locked:
+		var label="Отпустить" if runner.armed else "Бег • Стоп"
+		pads.draw_rect(Rect2(-65,-22,130,44),Color("181b1eed"))
+		pads.draw_string(ThemeDB.fallback_font,Vector2(-65,7),label,HORIZONTAL_ALIGNMENT_CENTER,130,20,Color("ffc267"))
+
 func reset_input():
+	runner.cancel()
+	sprint=false
 	left = -1
 	right = -1
 	stick = Vector2.ZERO
@@ -180,7 +188,10 @@ func _input(e):
 func _physics_process(dt):
 	var keys := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	keys += Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-	var motion := (stick+keys).limit_length()
+	if keys!=Vector2.ZERO and runner.locked:
+		runner.cancel()
+		pads.queue_redraw()
+	var motion := Vector2.UP if runner.locked else (stick+keys).limit_length()
 	var v := player.basis * Vector3(motion.x,0,motion.y)*pace
 	player.velocity = Vector3(v.x,player.velocity.y-20*dt,v.z)
 	player.move_and_slide()
