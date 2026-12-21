@@ -128,6 +128,7 @@ func run():
 	assert(scene.options.profile==2 and scene.overlay.radius("fire")>old_size)
 	scene.end_layout(false)
 	assert(is_equal_approx(scene.overlay.radius("fire"),old_size))
+	preload("res://tests/layouts.gd").run(scene)
 	scene.pause_game()
 	var shadow_state = scene.sun.shadow_enabled
 	scene.set_option("shadows",not scene.options.shadows)

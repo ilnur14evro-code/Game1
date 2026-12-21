@@ -12,6 +12,7 @@ var pads := Control.new()
 var floating=false
 var stick_origin=Vector2.ZERO
 var dead_zone=9.0
+var stick_hit_scale=1.0
 var stick_scale=1.0
 var stick_alpha=1.0
 var stick := Vector2.ZERO
@@ -101,6 +102,19 @@ func toggle_edit():
 		cfg.set_value("hud","stick",anchor)
 		cfg.save("user://controls.cfg")
 
+func safe_bounds() -> Rect2:
+	var bounds=get_viewport().get_visible_rect()
+	if OS.has_feature("android"):
+		var safe=Rect2(DisplayServer.get_display_safe_area())
+		if safe.has_area():
+			var local=get_viewport().get_screen_transform().affine_inverse()*safe
+			var clipped=bounds.intersection(local)
+			if clipped.has_area(): return clipped
+	return bounds
+
+func stick_radius() -> float:
+	return maxf(45,108*stick_scale*stick_hit_scale)
+
 func center() -> Vector2:
 	var s := get_viewport().get_visible_rect().size
 	if floating and left!=-1 and not editing: return stick_origin
@@ -138,7 +152,7 @@ func _input(e):
 			if left==-1 and floating and not editing and e.position.x<get_viewport().get_visible_rect().size.x*.5:
 				stick_origin=e.position
 				left=e.index
-			elif left == -1 and e.position.distance_to(center()) < 108*stick_scale:
+			elif left == -1 and e.position.distance_to(center()) <= stick_radius():
 				left = e.index
 			elif not editing and right == -1 and e.position.x >= get_viewport().get_visible_rect().size.x*0.5:
 				right = e.index

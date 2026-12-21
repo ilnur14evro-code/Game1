@@ -5,13 +5,14 @@ const AMBER=Color("ffc267")
 const GREEN=Color("7ed6b3")
 var game
 var scene
+var conflicts:={}
 var controls := {}
 var icons := {}
 var defaults := {
 	"fire":[-165,-205,57],"aim":[-84,-341,41],"reload":[-279,-155,37],
-	"jump":[-65,-115,40],"crouch":[-183,-75,37],"run":[126,-333,39],
+	"jump":[-65,-115,40],"crouch":[-183,-75,37],"run":[126,366,39],
 	"bag":[88,158,36],"heal":[-360,-75,36],"action":[-305,-295,44],
-	"pause":[-54,52,29],"secondary":[78,-437,36]}
+	"pause":[-54,52,29],"secondary":[78,263,36]}
 var radius_scale:=1.0
 var alpha:=.85
 
@@ -24,20 +25,40 @@ func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 func location(k:String) -> Vector2:
-	var margin=Vector2.ONE*(radius(k)+6)
-	if controls.has(k): return (controls[k]*size).clamp(margin,size-margin)
+	var margin=Vector2.ONE*(maxf(radius(k),touch_radius(k))+6)
+	var area=scene.safe_bounds()
+	if controls.has(k): return (controls[k]*size).clamp(area.position+margin,area.end-margin)
 	var d=defaults[k]
-	return Vector2(d[0]+(size.x if d[0]<0 else 0),d[1]+(size.y if d[1]<0 else 0)).clamp(margin,size-margin)
+	return Vector2(d[0]+(size.x if d[0]<0 else 0),d[1]+(size.y if d[1]<0 else 0)).clamp(area.position+margin,area.end-margin)
 
 func radius(k:String) -> float:
 	return defaults[k][2]*radius_scale*scene.options.sizes.get(k,1.0)
 
+func touch_radius(k:String) -> float:
+	return maxf(32,(radius(k)+4)*scene.options.touch.get(k,1.0))
+
+func enabled(k:String) -> bool:
+	return k!="secondary" or scene.options.secondary
+
 func pick(p:Vector2) -> String:
+	var nearest=""
+	var distance=INF
 	for k in defaults:
+		if not enabled(k): continue
 		if scene.screen=="hall" and not k in ["action","pause"]: continue
 		if k=="action" and scene.near<0 and not scene.editing: continue
-		if p.distance_to(location(k))<=maxf(32,radius(k)+4): return k
-	return ""
+		var d=p.distance_to(location(k))
+		if d<=touch_radius(k) and d<distance:
+			distance=d
+			nearest=k
+	return nearest
+
+func draw_zone(key,pos,extent):
+	var color=WHITE
+	if scene.selected_control==key: color=AMBER
+	if conflicts.has(key): color=Color("ff6552")
+	draw_circle(pos,extent,Color(color,.12))
+	ring(pos,extent,color,3 if scene.selected_control==key else 1.5)
 
 func label(p:Vector2,t:String,s:int,c:=WHITE):
 	var f=ThemeDB.fallback_font
@@ -66,7 +87,11 @@ func _draw():
 	bar(Vector2(40,60),218,r.hp,GREEN if r.hp>30 else Color.SALMON,10)
 	bar(Vector2(40,79),218,r.stamina,AMBER)
 	if scene.options.fps: label(Vector2(155,118),"%d FPS"%Engine.get_frames_per_second(),15)
+	if scene.editing:
+		draw_rect(scene.safe_bounds().grow(-3),Color(AMBER,.65),false,2)
+		draw_zone("stick",scene.center(),scene.stick_radius())
 	for k in defaults:
+		if not enabled(k): continue
 		var p=location(k)
 		var rad=radius(k)
 		if k=="action" and scene.near<0 and not scene.editing: continue
@@ -78,8 +103,7 @@ func _draw():
 		var rect=Rect2(p-Vector2.ONE*rad*.83,Vector2.ONE*rad*1.66)
 		if k=="fire": draw_circle(p,rad,bg)
 		else: draw_rect(rect,bg)
-		if scene.editing and scene.selected_control==k:
-			draw_rect(rect.grow(4),AMBER,false,3)
+		if scene.editing: draw_zone(k,p,touch_radius(k))
 		var tint=Color(AMBER if active else WHITE,opacity)
 		draw_texture_rect(icons[k],Rect2(p-Vector2.ONE*rad*.56,Vector2.ONE*rad*1.12),false,tint)
 		if k=="heal": label(p+Vector2(rad*.7,rad*.66),str(r.bag.get("U05",0)+r.pockets.med.get("U05",0)),16)

@@ -23,7 +23,7 @@ var gun: Node3D
 
 const C=preload("res://catalog.gd")
 var overlay=preload("res://hud.gd").new()
-var options={"quality":1,"cap":60,"gyro":0,"shadows":true,"sensitivity":1.0,"scale":1.0,"alpha":.88,"layout":{},"sizes":{},"opacity":{},"floating":false,"dead_zone":9.0,"auto_run":false,"profiles":{},"profile":2,"fps":false,"volume":.6}
+var options={"quality":1,"cap":60,"gyro":0,"shadows":true,"sensitivity":1.0,"scale":1.0,"alpha":.88,"layout":{},"sizes":{},"opacity":{},"touch":{},"secondary":true,"floating":false,"dead_zone":9.0,"auto_run":false,"profiles":{},"profile":2,"fps":false,"volume":.6}
 var fingers:={}
 var held:=false
 var loaded:="VIL"
@@ -42,7 +42,7 @@ var last_motion:=0.0
 var gait:=0.0
 var fatigue_stop:=false
 var moving:=false
-var editor_bar:=HBoxContainer.new()
+var editor_bar=preload("res://ui/hud_editor.gd").new()
 
 func _ready():
 	super()
@@ -65,17 +65,7 @@ func _ready():
 	prompt.position=Vector2(get_viewport().get_visible_rect().size.x*.5-316,63)
 	prompt.size=Vector2(632,64)
 	ui.add_child(editor_bar)
-	editor_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	editor_bar.position=Vector2(get_viewport().get_visible_rect().size.x*.5-487,133)
-	editor_bar.add_child(button("Раскладка",change_profile))
-	for delta in [-.1,.1]:
-		var b=button("−" if delta<0 else "+",resize_control.bind(delta))
-		b.custom_minimum_size.x=58
-		editor_bar.add_child(b)
-	editor_bar.add_child(button("Видимость",fade_control))
-	editor_bar.add_child(button("Сохранить",end_layout.bind(true),true))
-	editor_bar.add_child(button("Отмена",end_layout.bind(false)))
-	editor_bar.add_child(button("Сброс",reset_layout))
+	editor_bar.build(self)
 	editor_bar.hide()
 	eye.add_child(lamp)
 	lamp.spot_range=23
@@ -158,7 +148,7 @@ func page(id:String,title:String):
 	column.custom_minimum_size.x = 984
 	column.add_theme_constant_override("separation",10)
 	panel.add_child(column)
-	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.5.2",18,MINT)
+	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.5.3",18,MINT)
 	line(title,32)
 
 func profiles():
@@ -700,35 +690,43 @@ func edit_layout():
 	before_layout=options.duplicate(true)
 	before_anchor=anchor
 	editing=true
+	editor_bar.copying=false
+	editor_bar.target=0
+	prompt.hide()
 	editor_bar.show()
 	resume()
 	update_selection()
 	pads.queue_redraw()
 
-func change_profile():
-	Layouts.switch(self)
+func change_profile(index:=0,copy:=false):
+	if Layouts.conflicts(self): return
+	if not index: index=2+(options.profile-1)%3
+	Layouts.switch(self,index,copy)
 
 func resize_control(delta):
 	options.sizes[selected_control]=clampf(options.sizes.get(selected_control,1.0)+delta,.5,2)
 	update_selection()
 
-func fade_control():
-	var value=options.opacity.get(selected_control,1.0)-.2
-	options.opacity[selected_control]=1.0 if value<.29 else value
+func adjust_touch(delta):
+	options.touch[selected_control]=clampf(options.touch.get(selected_control,1.0)+delta,.7,1.6)
 	update_selection()
 
 func sync_stick():
+	stick_hit_scale=options.touch.get("stick",1.0)
 	stick_scale=options.sizes.get("stick",1.0)
 	stick_alpha=options.opacity.get("stick",1.0)
 	pads.queue_redraw()
 
 func update_selection():
 	sync_stick()
-	var status="Зоны пересекаются" if Layouts.conflicts(self) else "Перетащите элемент"
-	prompt.text="%s   •   Пальцев %d   •   Размер %d%%   •   Видимость %d%%"%[status,options.profile,roundi(options.sizes.get(selected_control,1.0)*100),roundi(options.opacity.get(selected_control,1.0)*100)]
+	overlay.conflicts=Layouts.conflicts(self)
+	if selected_control=="secondary" and not options.secondary: selected_control="fire"
+	editor_bar.refresh()
 	overlay.queue_redraw()
 
 func reset_layout():
+	options.touch.clear()
+	options.secondary=true
 	options.sizes.clear()
 	options.opacity.clear()
 	options.layout=Layouts.preset(options.profile)
@@ -739,12 +737,14 @@ func reset_layout():
 	overlay.queue_redraw()
 
 func end_layout(save:bool):
+	if save and Layouts.conflicts(self): return
 	if not save:
 		options=before_layout
 		anchor=before_anchor
 		apply_settings()
 	else: save_settings()
 	editing=false
+	prompt.show()
 	editor_bar.hide()
 	reset_input()
 	resume()
@@ -855,7 +855,8 @@ func _input(e):
 		if editing and editor_bar.get_global_rect().has_point(pos): return
 		if pointer in fingers or pointer==left or pointer==right: return
 		var k=overlay.pick(pos)
-		if editing and not k and pos.distance_to(center())<=108*stick_scale:
+		if editing and pos.distance_to(center())<=stick_radius() and (not k or pos.distance_to(center())<pos.distance_to(overlay.location(k))):
+			k=""
 			selected_control="stick"
 			update_selection()
 		if k:
@@ -871,7 +872,7 @@ func _input(e):
 			fingers.erase(pointer)
 			held="fire" in fingers.values() or "secondary" in fingers.values()
 		elif editing:
-			var gap=Vector2.ONE*(overlay.radius(key)+6)
+			var gap=Vector2.ONE*(maxf(overlay.radius(key),overlay.touch_radius(key))+6)
 			if not editor_bar.get_global_rect().grow(gap.x).has_point(pos):
 				options.layout[key]=pos.clamp(gap,overlay.size-gap)/overlay.size
 				update_selection()
@@ -880,12 +881,14 @@ func _input(e):
 	if pointer==1000:
 		if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			if editing:
+				if selected_control!="stick": return
 				anchor=pos/overlay.size
 				anchor=center()/overlay.size
-				pads.queue_redraw()
+				update_selection()
 			else: look(e.relative)
 		return
 	super(e)
+	if editing: update_selection()
 
 func look(delta:Vector2):
 	player.rotate_y(-delta.x*.00349*sensitivity*look_scale)

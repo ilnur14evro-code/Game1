@@ -45,6 +45,17 @@ func run():
 	scene.pause_game()
 	scene.edit_layout()
 	await snap("editor")
+	scene.adjust_touch(.2)
+	scene.options.layout.fire=scene.overlay.location("reload")/scene.overlay.size
+	scene.update_selection()
+	await snap("intersections")
+	scene.editor_bar.reset_one()
+	scene.editor_bar.flip()
+	scene.editor_bar.copy_mode()
+	scene.editor_bar.choose(4)
+	await snap("copy")
+	scene.editor_bar.choose(4)
+	await snap("profile")
 	scene.end_layout(false)
 	scene.player.position=Vector3(-8.1,1.04,.45)
 	scene.player.rotation.y=.38
