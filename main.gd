@@ -150,7 +150,7 @@ func page(id:String,title:String):
 	column.custom_minimum_size.x = 984
 	column.add_theme_constant_override("separation",10)
 	panel.add_child(column)
-	line("ДОЛИНА   /   0.5.6" if id in ["profiles","settings"] else "",18,MINT)
+	line("ДОЛИНА   /   0.5.7" if id in ["profiles","settings"] else "",18,MINT)
 	line(title,32)
 
 func profiles():
