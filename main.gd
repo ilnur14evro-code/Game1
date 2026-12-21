@@ -158,7 +158,7 @@ func page(id:String,title:String):
 	column.custom_minimum_size.x = 984
 	column.add_theme_constant_override("separation",10)
 	panel.add_child(column)
-	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.5.0",18,MINT)
+	line("GAME1    /    КАМЕНОГОРСК                                      ОФЛАЙН     •     0.5.1",18,MINT)
 	line(title,32)
 
 func profiles():
@@ -337,8 +337,8 @@ func market(n:=0):
 	column.add_child(button("Продать вещи",store))
 	pager(n,ceili(products.size()/5.0),market,traders.bind(true))
 
-func deal(id:String,buy:bool,n:int):
-	if game.trade(id,buy,shop_id) and persist():
+func deal(id:String,buy:bool,n:int,key:=""):
+	if game.trade(id,buy,shop_id,key) and persist():
 		if buy: market(n)
 		else: store(n)
 
@@ -347,8 +347,8 @@ func store(n:=0):
 	page("store","Склад    /    %d из %d ячеек     •     %d ₽"%[game.cells(d.stock),game.storage(),d.cash])
 	preload("res://ui/warehouse.gd").new().build(self)
 
-func equip(id:String,n:int):
-	if game.equip(id):
+func equip(id:String,n:int,key:=""):
+	if game.equip(id,key):
 		if persist(): store(n)
 	else:
 		page("locked","Не удалось взять предмет")
@@ -454,6 +454,9 @@ func wipe(i:int):
 		d.packed.clear()
 		d.armor=100.0
 		d.condition=100.0
+	if i!=0:
+		d.erase("stacks")
+		d.erase("grid")
 	if i==1:
 		d.stock.clear()
 		d.cash=0
@@ -746,43 +749,38 @@ func end_layout(save:bool):
 	reset_input()
 	resume()
 
-func inventory(n:=0):
+func inventory(_n:=0):
 	var r=game.raid
-	var keys:Array=r.bag.keys()
-	for k in r.safe:
-		if not k in keys: keys.append(k)
-	n=clampi(n,0,maxi(0,ceili(keys.size()/4.0)-1))
 	page("inventory","Рюкзак  %d / %d    •    %.1f кг    •    Защита  %d / 4"%[game.cells(r.bag),game.capacity(),game.mass(),game.cells(r.safe)])
 	line("Сытость %d    Вода %d    Тепло %d    Усталость %d    Травмы %d"%[r.food,r.water,r.warmth,r.fatigue,r.injury],19,MINT)
-	for id in keys.slice(n*4,n*4+4):
-		var line_row=row()
-		ItemArt.show_in(line_row,id)
-		line("%s ×%d    /    %d в защите"%[item_name(id),r.bag.get(id,0),r.safe.get(id,0)],18,Color.WHITE,line_row)
-		if r.bag.has(id):
-			if id[0]=="U": line_row.add_child(button("Применить",use_item.bind(id,n)))
-			if id[0] in ["U","C","D"] and game.cells(r.safe)+C.ITEMS[id][3]<=4:
-				line_row.add_child(button("Защитить",transfer.bind(id,true,n)))
-			line_row.add_child(button("Оставить",drop_item.bind(id,n)))
-		if r.safe.has(id): line_row.add_child(button("В рюкзак",transfer.bind(id,false,n)))
-	line("Защищённые вещи сохранятся при гибели. Оставленное можно подобрать рядом.",17)
-	pager(n,ceili(keys.size()/4.0),inventory,resume)
+	preload("res://ui/pack.gd").new().build(self)
 
-func transfer(id:String,protect:bool,n:int):
+func transfer(id:String,protect:bool,n:int,key:=""):
+	if protect and not id[0] in ["U","C","D"]: return
 	var r=game.raid
 	var src=r.bag if protect else r.safe
 	var dst=r.safe if protect else r.bag
+	var layout=r.get("bag_layout" if protect else "safe_layout",{})
+	if key and (Campaign.Grid.item(key)!=id or not layout.get("stacks",{}).has(key)): return
 	if src.has(id) and game.cells(dst)+C.ITEMS[id][3]<=(4 if protect else game.capacity()):
 		game.add(src,id,-1)
+		Campaign.Grid.consume(layout,key)
 		game.add(dst,id)
 		if snapshot(): inventory(n)
 
-func drop_item(id:String,n:int):
+func drop_item(id:String,n:int,key:=""):
+	if key and not valid_bag_key(id,key): return
 	if not game.raid.bag.has(id): return
 	game.add(game.raid.bag,id,-1)
+	if key: Campaign.Grid.consume(game.raid.bag_layout,key)
 	game.raid.drops.append([player.position,id])
 	if snapshot(): inventory(n)
 
-func use_item(id:String,n:=-1):
+func valid_bag_key(id,key):
+	return Campaign.Grid.item(key)==id and game.raid.get("bag_layout",{}).get("stacks",{}).has(key)
+
+func use_item(id:String,n:=-1,key:=""):
+	if key and not valid_bag_key(id,key): return
 	var r=game.raid
 	if not r.bag.has(id): return
 	match id:
@@ -805,6 +803,7 @@ func use_item(id:String,n:=-1):
 		"U12": r.heat=maxi(5,r.heat)
 		_: return
 	game.add(r.bag,id,-1)
+	if key: Campaign.Grid.consume(r.bag_layout,key)
 	if snapshot() and n>=0: inventory(n)
 
 func contents() -> String:

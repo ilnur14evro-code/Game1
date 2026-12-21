@@ -23,6 +23,10 @@ func run():
 	await snap("settings")
 	scene.store()
 	await snap("store")
+	var board=scene.column.get_child(2).get_child(1).get_child(0)
+	board.select("W01")
+	board.split_button.pressed.emit()
+	await snap("split")
 	scene.kit()
 	await snap("kit")
 	scene.market()
@@ -45,6 +49,12 @@ func run():
 	scene.player.position=Vector3(-8.1,1.04,.45)
 	scene.player.rotation.y=.38
 	await snap("clinic")
+	scene.search()
+	scene.inventory()
+	await snap("bag")
+	scene.transfer("U04",true,0)
+	await snap("protected")
+	scene.resume()
 	scene.player.position=Vector3(0,1.04,9)
 	scene.player.rotation.y=0
 	scene.actors[0].position=Vector3(0,1.05,6.6)

@@ -8,6 +8,7 @@ func run():
 	if OS.get_environment("GAME1_TEST") != "isolated" or FileAccess.file_exists("user://game1-1-1.save") or FileAccess.file_exists("user://game1-1-0.save"):
 		quit(2)
 		return
+	preload("res://tests/stacks.gd").run()
 	var scene = load("res://main.tscn").instantiate()
 	root.add_child(scene)
 	await process_frame
@@ -16,6 +17,20 @@ func run():
 	scene.store()
 	var board=scene.column.get_child(2).get_child(1).get_child(0)
 	var stock=scene.game.data.stock.duplicate()
+	await process_frame
+	await process_frame
+	board.select("W01")
+	board.split_button.pressed.emit()
+	var part_key=board.selected
+	assert(board.grid.profile.stacks[part_key]==1)
+	var start_pos=board.global_position+Vector2(board.grid.slots[part_key].position)*board.CELL+Vector2(24,24)
+	var end_pos=board.global_position+Vector2(24,24)
+	await drag(start_pos,end_pos,true)
+	assert(board.grid.slots.has(part_key))
+	await drag(start_pos,end_pos,false)
+	assert(not board.grid.slots.has(part_key) and board.grid.profile.stacks.W01==2)
+	assert(scene.game.data.stock==stock)
+	print("PASS: cancelled touch and drag merge")
 	assert(not board.grid.place("W01",Vector2i(-1,0),true))
 	assert(not board.grid.place("W01",board.grid.slots.A01.position,true))
 	assert(board.grid.place("W01",Vector2i(1,6),true))
@@ -56,6 +71,24 @@ func run():
 	await physics_frame
 	scene.search()
 	assert(g.raid.bag.U04>=1 and g.raid.bag.U05>=2)
+	scene.inventory()
+	var pack=scene.column.get_child(3).get_child(0)
+	var total=g.raid.bag.U05
+	pack.bag.select("U05")
+	pack.split_button.pressed.emit()
+	var part=pack.bag.selected
+	assert(part!="U05" and g.raid.bag.U05==total)
+	pack.transfer_button.pressed.emit()
+	assert(g.raid.safe.U05==1 and g.raid.bag.U05==total-1)
+	scene.transfer("U05",true,0,part)
+	assert(g.raid.safe.U05==1)
+	pack=scene.column.get_child(3).get_child(0)
+	await process_frame
+	await process_frame
+	await drag(pack.safe.global_position+Vector2(24,24),pack.bag.global_position+Vector2(24,24),false)
+	assert(g.raid.safe.is_empty() and g.raid.bag.U05==total)
+	print("PASS: pack split, protection and return")
+	scene.resume()
 	scene.stick = Vector2.RIGHT
 	for i in 60: await physics_frame
 	scene.reset_input()
@@ -182,3 +215,21 @@ func catalog():
 		assert(g.equip(id))
 		assert(g.weapon==w-1)
 	print("PASS: 160 quests, 48 upgrades, 6 recipes, 9 weapons")
+
+
+func drag(start_pos,end_pos,cancel):
+	var finger=InputEventScreenTouch.new()
+	finger.pressed=true
+	finger.position=start_pos
+	root.push_input(finger,true)
+	await process_frame
+	var motion=InputEventScreenDrag.new()
+	motion.position=end_pos
+	motion.relative=end_pos-start_pos
+	root.push_input(motion,true)
+	await process_frame
+	finger.pressed=false
+	finger.canceled=cancel
+	finger.position=end_pos
+	root.push_input(finger,true)
+	await process_frame

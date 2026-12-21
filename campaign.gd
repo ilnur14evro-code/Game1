@@ -1,5 +1,6 @@
 extends RefCounted
 const C = preload("res://catalog.gd")
+const Grid=preload("res://systems/grid.gd")
 const DAMAGE = [27,32,37,24,26,31,38,40,42]
 const INTERVAL = [.55,.48,.45,.43,.42,.4,.75,.78,.72]
 const MAG = [12,16,18,20,24,28,8,10,12]
@@ -79,6 +80,10 @@ func load_slot(number:int) -> bool:
 	return not exists or data.revision > 0
 
 func save() -> bool:
+	Grid.reconcile(data,data.stock)
+	for source in ["bag","safe"]:
+		if raid.has(source+"_layout"):
+			Grid.reconcile(raid[source+"_layout"],raid[source])
 	var revision:int = data.revision + 1
 	var state := data.duplicate(false)
 	state.revision = revision
@@ -139,7 +144,10 @@ func rank(t:int) -> int:
 		if level>=[12,32,50][i] and data.progress[t]>=[2,9,18][i] and data.turn[t]>=TURN[t][i]*1000: n+=1
 	return n
 
-func trade(id:String,buy:bool,t:int) -> bool:
+func has_stack(id:String,key:String) -> bool:
+	return key.is_empty() or (Grid.item(key)==id and data.get("stacks",{}).get(key,0)>0)
+
+func trade(id:String,buy:bool,t:int,key:="") -> bool:
 	if not raid.is_empty(): return false
 	var price:int = C.ITEMS[id][1]
 	if price<=0: return false
@@ -148,14 +156,16 @@ func trade(id:String,buy:bool,t:int) -> bool:
 		data.cash-=price
 		add(data.stock,id)
 	else:
-		if not data.stock.has(id): return false
+		if not data.stock.has(id) or not has_stack(id,key): return false
 		price=int(price*(.5+.03*skill(7)))
 		add(data.stock,id,-1)
+		Grid.consume(data,key)
 		data.cash+=price
 	data.turn[t]+=price
 	return true
 
-func equip(id:String) -> bool:
+func equip(id:String,key:="") -> bool:
+	if not has_stack(id,key): return false
 	if not raid.is_empty() or not data.stock.has(id): return false
 	var kind := id.left(1)
 	if kind=="U":
@@ -177,6 +187,7 @@ func equip(id:String) -> bool:
 		data.worn[kind]=id
 	else: return false
 	add(data.stock,id,-1)
+	Grid.consume(data,key)
 	return true
 
 func practice(i:int,n:=1):
